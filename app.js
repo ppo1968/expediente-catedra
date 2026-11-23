@@ -325,7 +325,7 @@
     const dc = m.nota ? 'Nota' : m.cod === 'SC' ? '' : a.sinNum ? '' : (numVista && numVista.get(m.id)) || m.n;
     const herr = trabajo ? `<div class="hm">
         ${m.cod !== 'SC' && !m.nota ? '<button data-sube title="Subir">↑</button><button data-baja title="Bajar">↓</button>' : ''}
-        <button data-fila title="Añadir una fila">+ Fila</button><button data-duplicar title="Copiar el texto en una nueva ficha, sin PDF y oculta al tribunal">Duplicar</button>
+        <button data-fila title="Añadir una fila">+ Fila</button><button data-nnota title="Añadir una nota interna (solo se ve en modo Trabajo)">+ Nota</button><button data-duplicar title="Copiar el texto en una nueva ficha, sin PDF y oculta al tribunal">Duplicar</button>
         <select data-mov aria-label="Mover a otro apartado"><option value="">Mover a…</option>${opcionesAp()}</select>
         ${m.nuevo ? '<button class="verif" data-verif title="Dar por revisada la ficha. Su visibilidad se mantiene.">Marcar como revisado</button>' : ''}<button data-priv>${m.privado ? 'Mostrar al tribunal' : 'Ocultar al tribunal'}</button>
         <button class="b" data-del>Eliminar</button></div>` : '';
@@ -333,7 +333,7 @@
       ${htmlFilas(m)}
       ${m.privado && trabajo ? '<span class="tag">Oculto al tribunal</span>' : ''}
       ${m.nuevo && trabajo ? '<span class="tag tnu">Por verificar</span>' : ''}
-      ${trabajo && m.notas && m.notas.length ? `<div class="nota">Nota interna: ${esc(m.notas.join(' · '))}</div>` : ''}
+      ${trabajo && m.notas && m.notas.length ? `<div class="notas">${m.notas.map((t, k) => `<div class="nota"><span class="nt">Nota interna:</span> <span class="ntx" data-nk="${k}" title="Pulsa para cambiar el texto">${esc(t)}</span><button class="nbt" data-nbor="${k}" title="Borrar esta nota">Borrar</button></div>`).join('')}</div>` : ''}
       ${htmlPdfs(m)}${m.cod === 'SC' && trabajo ? '<div class="fil"><button class="bs" data-busca>Buscar su documento</button></div>' : ''}
       ${herr}
     </div></article>`;
@@ -2890,6 +2890,25 @@
     el.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } if (ev.key === 'Escape') fin(false); };
     el.onblur = () => fin(true);
   }
+  // Las notas internas se editan igual que un campo: Enter guarda, Escape cancela; dejarla vacía la borra.
+  function editarNota(el, id) {
+    const k = +el.dataset.nk, antes = (buscar(id).notas || [])[k] || '';
+    el.textContent = antes;
+    el.classList.add('editando');
+    el.contentEditable = 'plaintext-only';
+    el.spellcheck = false;
+    el.focus();
+    getSelection().selectAllChildren(el);
+    let hecho = false;
+    const fin = (guardar) => {
+      if (hecho) return; hecho = true;
+      const v = el.textContent.trim();
+      if (!guardar || v === antes) { pintarLista(); return; }
+      op('notaEditar', { id, k, v }, v ? 'Nota guardada.' : 'Nota borrada.');
+    };
+    el.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } if (ev.key === 'Escape') fin(false); };
+    el.onblur = () => fin(true);
+  }
   function ligarEdicion(e, id) {
     $$('.ed', e).forEach((c) => { c.onclick = (ev) => { if (ev.target.closest('a') || c.isContentEditable) return; ev.stopPropagation(); editarCampo(c, id); }; });
   }
@@ -2930,6 +2949,9 @@
       return;
     }
     ligarEdicion(e, id);
+    $$('[data-nk]', e).forEach((s) => { s.onclick = (ev) => { if (s.isContentEditable) return; ev.stopPropagation(); editarNota(s, id); }; });
+    $$('[data-nbor]', e).forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); op('notaBorrar', { id, k: +b.dataset.nbor }, 'Nota borrada.'); }; });
+    const bNo = $('[data-nnota]', e); if (bNo) bNo.onclick = async () => { const r = await op('notaNueva', { id }, 'Nota añadida.'); if (r && r.nota != null) { const s = $(`.merito[data-id="${id}"] [data-nk="${r.nota}"]`); if (s) s.click(); } };
     $$('[data-mf]', e).forEach((b) => { b.onclick = () => op('moverFila', { id, f: +b.dataset.mf, direccion: +b.dataset.dir }, 'Fila movida.'); });
     const duplicar = $('[data-duplicar]', e); if (duplicar) duplicar.onclick = async () => { const r = await op('duplicar', { id }, 'Copia creada sin PDF, oculta al tribunal hasta que la revises.'); if (r) { const c = $(`.merito[data-id="${r.id}"]`); if (c) c.scrollIntoView({ block: 'center' }); } };
     $$('[data-xf]', e).forEach((b) => { b.onclick = () => op('quitarFila', { id, f: +b.dataset.xf }, 'Fila quitada.'); });

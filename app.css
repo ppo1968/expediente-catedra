@@ -54,7 +54,7 @@ main{flex:1;min-height:0;overflow:hidden}
 .lin span:hover{background:var(--crema)}
 .lin button{opacity:0;padding:0 4px;color:var(--suave)}
 .merito:hover .lin button,.lin button:focus-visible{opacity:1}
-.nota{font-size:12.5px;color:var(--rev);margin-top:5px}
+.nota{font-size:12.5px;color:var(--rev);margin-top:5px}.notas .nota{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.notas .nt{font-weight:600;flex:none}.ntx{cursor:text;flex:1;min-width:200px;border-bottom:1px dashed transparent}.ntx:hover{border-bottom-color:currentColor}.ntx.editando{outline:1px solid var(--rev);background:#fff;color:#1a1a1a;padding:1px 4px}.nbt{flex:none;font:inherit;font-size:11.5px;border:0;background:none;color:var(--rev);text-decoration:underline;cursor:pointer;padding:0}
 .tag{display:inline-block;font-size:11.5px;padding:0 6px;border-radius:3px;background:var(--crema);color:var(--suave);margin-top:4px}
 .pdfs{display:flex;flex-direction:column;gap:5px;margin-top:9px}
 .pdf{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
