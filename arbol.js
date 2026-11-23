@@ -95,6 +95,8 @@
     formacion_emp: { cod: '5.4', nom: 'Formación y ponencias para empresas' }, divulgacion: { cod: '6.5', nom: 'Divulgación' }, estancias_t: { cod: '6.8', nom: 'Estancias de transferencia' },
     eventos: { cod: '6.6', nom: 'Organización de eventos' }, reconocimientos: { cod: '5.4', nom: 'Reconocimientos' }, revision: { cod: '6.6', nom: 'Revisión de libros' },
     experiencia_deportiva: { cod: 'C.0', nom: 'Experiencia profesional en el ámbito deportivo' },
+    declaracion: { cod: '1.D', nom: 'Declaración de veracidad' },
+    hoja_servicios: { cod: '2.2', nom: 'Hoja de servicios' },
     gestion: { cod: '2.2', nom: 'Gestión universitaria' }, acreditaciones: { cod: '6.12', nom: 'Acreditaciones' }, premios: { cod: '6.10', nom: 'Premios y distinciones' },
     colef: { cod: '6.13', nom: 'Colegiación (COLEF)' }, padrino: { cod: '6.13', nom: 'Padrino de promoción' },
     tit_deportivas: { cod: '3.3', nom: 'Titulaciones deportivas' }, cursos_transf: { cod: '3.4', nom: 'Cursos orientados a la transferencia' }, otros_cursos: { cod: '3.5', nom: 'Otros cursos recibidos' }, libros_doc: { cod: '4.5', nom: 'Libros docentes' }, digitum: { cod: '4.5', nom: 'Material docente en abierto (Digitum)' },
@@ -108,6 +110,7 @@
   };
   const V = (...ids) => ids.map((i) => ['v:' + i, ARBOL.vistas[i].nom]);
   const H = (t) => ['', t, 'h'];
+  ARBOL.menu.find(x => x[0] === 'Perfil')[1].push(...V('hoja_servicios', 'declaracion'));
   ARBOL.menuV17 = {
     Docencia: [...V('docentium', 'dedicacion', 'encuestas'), ['4.1', 'Formación académica impartida'], ['g:tfe', 'Trabajos fin de estudios', 'h'], ...V('tfg', 'tfm', 'trib_tfg', 'trib_tfm'), H('Cursos, material e innovación'), ['4.3', 'Tutorías académicas de estudiantes'], ['4.4', 'Cursos y seminarios impartidos'], ['4.5', 'Material y otras publicaciones docentes o de carácter pedagógico'], ...V('libros_doc', 'digitum'), ['4.6', 'Proyectos de innovación docente'], ...V('gid'), ['4.7', 'Aportaciones más relevantes de su CV de docencia'], ['4.8', 'Otros méritos de docencia']],
     Investigación: [...V('indicadores', 'internacional'), H('Dirección de tesis doctorales'), ...V('tesis', 'tesis_curso', 'formacion_inv', 'trib_tesis'), H('Producción científica'), ...V('articulos', 'libros_editor', 'libros_autor', 'capitulos', 'capitulos_actas'), H('Labor editorial'), ...V('editor', 'revisor'), H('Grupos y proyectos'), ...V('grupos', 'proyectos', 'redes'), H('Congresos'), ...V('dir_congresos', 'comite_cientifico', 'comite_organizador', 'plenarias', 'ponencias', 'comunicaciones', 'asistencia'), H('Jornadas y seminarios'), ...V('jornadas'), H('Formación impartida'), ...V('cursos_inv', 'master', 'erasmus'), H('Evaluación, comités y tribunales'), ...V('evaluacion', 'trib_plazas'), H('Otros méritos de investigación'), ...V('estancias', 'ayudas', 'sexenios'), H('Por revisar'), ...V('sinubicar')],

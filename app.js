@@ -220,7 +220,7 @@
   function pintarMenu() {
     const nav = $('#menu');
     const oc = P.datos.ocultos || [];
-    const hay = (c) => !(VISTAS[vistaDeCod(c)] || {}).trabajo && entradasMenu(c).some(publico);
+    const hay = (c) => (c === 'v:declaracion' && !!P.datos.declaracion_veracidad) || !(VISTAS[vistaDeCod(c)] || {}).trabajo && entradasMenu(c).some(publico);
     // Un título intermedio solo se muestra si queda algo debajo.
     const sinTitulosVacios = (l) => l.filter((o, i) => o[2] !== 'h' || (l[i + 1] && l[i + 1][2] !== 'h'));
     const SINOC = MENU.map(([t, l, cd]) => [t, l && sinTitulosVacios(l.filter(([c]) => !c || !oc.includes(c))), cd]).filter(([, l]) => l === null || l.length || !oc.length);
@@ -446,8 +446,9 @@
     $('#sel2').textContent = 'Méritos nuevos';
     pintarAvisoNuevos(); pintarVisor(); pintarLista();
     const r = await window.api.analizarNuevos();
-    if (actual && actual.nuevos) { analisis = r.map((x) => ({ ...x, incluir: false, destino: x.entrada ? `id:${x.entrada.id}` : x.cod })); analisis.forEach((x) => { if (x.esPdf) x.filas = filasPropuestas(x); }); pintarLista(); }
+    if (actual && actual.nuevos) { analisis = r.map((x) => ({ ...x, incluir: false, destino: x.entrada ? `id:${x.entrada.id}` : (opcionesDisponibles().has(x.cod) ? x.cod : 'SC') })); analisis.forEach((x) => { if (x.esPdf) x.filas = filasPropuestas(x); }); pintarLista(); }
   }
+  function opcionesDisponibles() { return new Set(['SC', ...MENU.flatMap(([, l, cd]) => cd ? [cd] : (l || []).filter(o => o[2] !== 'h').map(o => o[0])).filter(Boolean)]); }
   function opcionesDestino(x) {
     const ap = MENU.flatMap(([t, l, cd]) => (cd ? [[cd, t]] : l || [])).filter((o) => o[0] && o[0] !== 'T' && o[2] !== 'h' && o[0] !== '1' && !(P.datos.ocultos || []).includes(o[0]));
     const una = x.entrada ? `<option value="id:${x.entrada.id}" ${x.destino === `id:${x.entrada.id}` ? 'selected' : ''}>Unir a la entrada nº ${x.entrada.n} de «${esc(nombreDe(x.entrada.cod))}»</option>` : '';
@@ -470,7 +471,7 @@
   }
   // Texto propuesto para un mérito nuevo, con las etiquetas del apartado de destino. La persona lo revisa.
   function filasPropuestas(x) {
-    const cod = x.destino;
+    const cod = (VISTAS[vistaDeCod(x.destino)] || {}).cod || x.destino;
     const modelo = P.datos.meritos.find((m) => m.cod === cod && !m.dato && !m.nota && m.filas.length);
     const ets = modelo ? [...new Set(modelo.filas.flat().map((p) => p.e).filter(Boolean))] : [];
     const et = (re, def) => ets.find((e) => re.test(e)) || def;
@@ -508,8 +509,9 @@
       ${pdf.map((x) => `<article class="nuevo ${verNuevo === x.rel ? 'on' : ''}" data-i="${analisis.indexOf(x)}">
         <div class="nmed"><div class="nfila"><b>${esc(x.nombre)}</b><button class="bs rojo" data-ver>Ver</button></div>
           ${x.yaEsta ? '<p class="nav">Este PDF ya está en el expediente. No se añade otra vez: se aparta como repetido.</p>' : ''}
-          ${x.sinTexto ? '<p class="nav">No se ha podido leer su texto (quizá esté escaneado). Comprueba el apartado.</p>' : ''}
-          <label class="ncam"><span>Va en</span><select data-dest>${opcionesDestino(x)}</select></label>
+          ${x.sinTexto ? '<p class="nav">Lectura insuficiente. Si es un escaneo, utiliza una copia con OCR. No se propone una ubicación basándose solo en el nombre del archivo.</p>' : ''}
+          <p class="cuenta"><b>Propuesta de ubicación:</b> ${esc(x.confianza || 'pendiente')} · ${esc(x.motivo || 'Revisa el documento y elige su destino.')}</p>${x.evidencia ? `<details><summary>Texto leído (${x.caracteres || 0} caracteres)</summary><p>${esc(x.evidencia)}</p><p class="cuenta">Fragmento del documento; no se incorpora a la ficha.</p></details>` : ''}
+          <label class="ncam"><span>Sugerencia</span><select data-dest>${opcionesDestino(x)}</select></label>
           ${x.destino && x.destino.startsWith('id:') ? '<p class="cuenta">Se añade como documento de esa entrada; su texto no cambia.</p>' : `<div class="ntx"><span class="ntx-t">Texto que se escribirá en «${esc(nombreDe(x.destino))}»${x.ficha ? ' <i>(datos del DOI)</i>' : ''}</span>${(x.filas || []).map(([e, v], k) => `<div class="ntf"><input data-fe="${k}" value="${esc(e)}" placeholder="Etiqueta" aria-label="Etiqueta"><textarea data-fv="${k}" rows="${Math.min(5, Math.max(1, Math.ceil(String(v).length / 70)))}" aria-label="Valor">${esc(v)}</textarea><button class="mini mal" data-fx="${k}" aria-label="Quitar esta fila">×</button></div>`).join('')}<button class="mini" data-fa>+ Fila</button></div>`}
           <label class="nconf"><input type="checkbox" data-inc ${x.incluir ? 'checked' : ''}> Confirmo que este mérito está bien ubicado y su texto es correcto</label>
         </div></article>`).join('')}
@@ -765,6 +767,13 @@
     // v0.17: un apartado del CVN repartido en opciones del menú se ve entero desde el índice.
     if (!it && actual && !actual.vista) { actual.cvn = true; pintarLista(); }
   }
+  function pintarDeclaracion() {
+    const d = P.datos.declaracion_veracidad, caja = $('#meritos');
+    if (!d) { caja.innerHTML = '<p>Declaración pendiente de incorporar.</p>'; return; }
+    caja.innerHTML = '<section class="aj"><p class="cuenta">Documento independiente del listado de méritos. ' + esc(d.estado) + '.</p>' + d.parrafos.map(p => '<p style="max-width:900px;line-height:1.8;margin:20px 0">' + esc(p) + '</p>').join('') + '<p style="margin-top:32px">En ________________________, a ____ de __________________ de ________.</p><p style="margin-top:48px">Firma: __________________________________</p><p>José Pino Ortega</p>' + (pdfsVisibles() && d.archivo ? '<button class="bs prim" id="abrirDeclaracion">Abrir PDF para fechar y firmar</button>' : '') + '</section>';
+    const b = $('#abrirDeclaracion'); if (b) b.onclick = () => { if (window.api) window.api.abrir(d.archivo); else abrirVentana(d.archivo, d.titulo); };
+  }
+
   function pintarLista() {
     const caja = $('#meritos');
     if (!actual) { caja.innerHTML = ''; return; }
@@ -773,6 +782,7 @@
     if (actual.clasif) { pintarClasif(); $('#lista').scrollTop = y; return; }
     if (actual.inicio) { pintarInicio(); $('#lista').scrollTop = y; return; }
     if (actual.tray) { pintarTrayectoria(); $('#lista').scrollTop = y; return; }
+    if (actual.vista === 'declaracion') { pintarDeclaracion(); $('#lista').scrollTop = y; return; }
     if (actual.ficha) { pintarFicha(); $('#lista').scrollTop = y; ligarEnlaces(caja); return; }
     if (actual.bloque === 'Ajustes') { pintarAjustes(); return; }
     if (actual.c === 'g:oat') { caja.innerHTML = htmlOat(); ligarOat(caja); $$('.merito', caja).forEach(ligarMerito); ligarEnlaces(caja); $('#lista').scrollTop = y; return; }
@@ -798,7 +808,7 @@
     const clave = actual.cm || actual.c, sinJust = trabajo && actual.c !== 'SC' && actual.c !== 'PV' ? l.filter((m) => !m.nota && !m.dato && !m.pdfs.length) : [];
     if (propJ && propJ.k !== clave) propJ = null;
     const htmlPJ = !sinJust.length && !propJ ? '' : propJ ? htmlPropJ() : `<div class="pj-ban"><div><b>${sinJust.length} ${sinJust.length === 1 ? 'entrada sin justificante' : 'entradas sin justificante'}</b><span>El programa busca en E: el documento de cada una y te lo propone. Tú solo validas.</span></div><button class="bs prim" id="bPJ">Buscar justificantes automáticamente</button></div>`;
-    caja.innerHTML = (esPub ? (LIBROS_V.has(actual.vista) ? htmlResumenLibros(l) : htmlBiblio()) + htmlFiltroPubs() : '') + (LIBROS_OTROS.has(actual.vista) ? htmlResumenLibros(l) : '') + (actual.vista === 'indicadores' ? htmlIndicadoresCalidad(l) + htmlBiblio() : '') + (TESIS_V.has(actual.vista) ? htmlResumenTesis(l) : '') + (actual.vista === 'grupos' ? htmlLiderazgo() : '') + (actual.vista === 'software' ? htmlDesarrollo() : '') + (actual.vista === 'catedras' ? htmlCatedra() : '') + (actual.vista === 'digitum' ? htmlDigitum() : '') + avisoSC + herrAp + htmlPJ + avisoC0 + (l.length ? (verCuenta ? `<p class="cuenta">${l.length} ${l.length === 1 ? 'entrada' : 'entradas'}${esPub && l.length !== deAqui().length ? ` de ${deAqui().length}` : ''}</p>` : '') + (actual.c === '4.1' && !actual.vista && P.datos.docencia_horas ? htmlHoras() : LINEA[actual.c] && actual.vista !== 'sinubicar' && actual.vista !== 'digitum' ? htmlLinea(actual.c, l) : '') + (APD(actual.c).tabla ? htmlTabla(l) : '') + (actual.vista === 'premios' ? htmlPremiosDistinciones(l) : actual.vista === 'experiencia_deportiva' ? htmlExperienciaDeportiva(l) : actual.c === '4.2' && !actual.vista ? htmlGruposTFE(l) : conNumVista(l, () => l.map(esPub ? htmlPub : htmlMerito).join(''))) : '<p class="vacio">Este apartado no tiene entradas.</p>');
+    caja.innerHTML = (esPub ? (LIBROS_V.has(actual.vista) ? htmlResumenLibros(l) : htmlBiblio()) + htmlFiltroPubs() : '') + (LIBROS_OTROS.has(actual.vista) ? htmlResumenLibros(l) : '') + (actual.vista === 'indicadores' ? htmlIndicadoresCalidad(l) + htmlBiblio() : '') + (TESIS_V.has(actual.vista) ? htmlResumenTesis(l) : '') + (actual.vista === 'grupos' ? htmlLiderazgo() : '') + (actual.vista === 'software' ? htmlDesarrollo() : '') + (actual.vista === 'catedras' ? htmlCatedra() : '') + (actual.vista === 'digitum' ? htmlDigitum() : '') + avisoSC + herrAp + htmlPJ + avisoC0 + (l.length ? (verCuenta ? `<p class="cuenta">${l.length} ${l.length === 1 ? 'entrada' : 'entradas'}${esPub && l.length !== deAqui().length ? ` de ${deAqui().length}` : ''}</p>` : '') + (actual.c === '4.1' && !actual.vista && P.datos.docencia_horas ? htmlHoras() : LINEA[actual.c] && actual.vista !== 'sinubicar' && actual.vista !== 'digitum' && actual.vista !== 'hoja_servicios' ? htmlLinea(actual.c, l) : '') + (APD(actual.c).tabla && actual.vista !== 'hoja_servicios' ? htmlTabla(l) : '') + (actual.vista === 'premios' ? htmlPremiosDistinciones(l) : actual.vista === 'experiencia_deportiva' ? htmlExperienciaDeportiva(l) : actual.c === '4.2' && !actual.vista ? htmlGruposTFE(l) : conNumVista(l, () => l.map(esPub ? htmlPub : htmlMerito).join(''))) : '<p class="vacio">Este apartado no tiene entradas.</p>');
     const bN = $('#bNE'); if (bN) bN.onclick = async () => { const r = await op('nuevo', { cod: actual.vista ? actual.cm : actual.c }, 'Entrada añadida.'); if (r) { const e = $(`.merito[data-id="${r.id}"]`); if (e) { e.scrollIntoView({ block: 'center' }); const c = $('.val.ed', e); if (c) c.click(); } } };
     $$('[data-ir]', caja).forEach((t) => { t.onclick = () => { const e = $(`.merito[data-id="${t.dataset.ir}"]`); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; });
     const bQ = $('#bQA'); if (bQ) bQ.onclick = () => { quitando = !quitando; pintarLista(); };
@@ -2999,7 +3009,7 @@
     document.body.classList.toggle('tribunal', !trabajo);
     pintarCab(); pintarMenu();
     // Si el apartado no existe en esta vista, se vuelve al inicio.
-    if (!trabajo && actual && !actual.ficha && !actual.inicio && !(actual.vista ? entradasMenu(actual.cm) : entradas(actual.c)).length) actual = null;
+    if (!trabajo && actual && actual.vista !== 'declaracion' && !actual.ficha && !actual.inicio && !(actual.vista ? entradasMenu(actual.cm) : entradas(actual.c)).length) actual = null;
     if (!actual) irInicio(); else { const it = items.find((x) => x.firstElementChild.textContent === actual.bloque || $(`[data-c="${actual.c}"]`, x)); if (it) it.classList.add('activo'); pintarLista(); }
   }
   function irInicio() { elegir(items[0] && items[0].firstElementChild.textContent === 'Inicio' ? items[0] : null, '', 'Inicio'); }
