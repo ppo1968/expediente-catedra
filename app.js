@@ -10,7 +10,7 @@
   let P = CONSULTA ? window.EXPEDIENTE : await window.api.leer();
   let MENU = P.menu || copia(INICIAL);
   { const aj = MENU.find((x) => x[0] === 'Ajustes'), base = (INICIAL.find((x) => x[0] === 'Ajustes') || [])[1] || []; if (aj && aj[1]) base.forEach((o, i) => { if (!aj[1].some((q) => q[1] === o[1])) aj[1].splice(Math.min(i, aj[1].length), 0, o.slice()); }); }
-  let quitando = false, generando = false, trabajo = !CONSULTA, filtroDocs = '', suelto = null, actual = null, sel = null, selSha = null, editando = false, abiertoB = 3, pilaMenu = [];
+  let quitando = false, generando = false, trabajo = !CONSULTA, filtroDocs = '', grupoDocs = '', suelto = null, actual = null, sel = null, selSha = null, editando = false, abiertoB = 3, pilaMenu = [];
   const urlDe = (r) => (/^(data|blob):/.test(r) ? r : /^[A-Za-z]:\//.test(r) ? 'file:///' + r.split('/').map((x, i) => (i ? encodeURIComponent(x) : x)).join('/') : (P.baseUrl || '') + r.split('/').map(encodeURIComponent).join('/'));
   const buscar = (id) => P.datos.meritos.find((m) => m.id === id);
   const nombreDe = (c) => { for (const [t, l, cd] of MENU) { if (cd === c) return t; for (const [k, n] of l || []) if (k === c) return n; } const v = String(c || '').startsWith('v:') && (window.ARBOL.vistas || {})[String(c).slice(2)]; return c === 'SC' ? 'Sin clasificar' : v ? v.nom : APD(c).nom || c; };
@@ -311,7 +311,7 @@
   }
   function htmlFilas(m) {
     return m.filas.map((r, f) => {
-      const vis = r.map((p, c) => [p, c]).filter(([p]) => trabajo || (!tel(p) && !/x{3,}/i.test(p.v)));
+      const vis = r.map((p, c) => [p, c]).filter(([p]) => trabajo || (String(p.v || '').trim() && !tel(p) && !/x{3,}/i.test(p.v)));
       if (!vis.length) return '';
       // Si un texto es largo, cada dato ocupa todo el ancho de la ficha en vez de ir a dos columnas.
       if (vis.length > 1 && vis.some(([p]) => String(p.v || '').length > 90)) {
@@ -470,7 +470,26 @@
     $('#nuRev').onclick = irNuevos;
   }
   // Texto propuesto para un mérito nuevo, con las etiquetas del apartado de destino. La persona lo revisa.
-  function filasPropuestas(x) {
+  // v0.18: un mérito nuevo lleva los mismos campos que las fichas que ya hay en su apartado (los que usan al menos
+  // un tercio de ellas), rellenos con lo leído del justificante; los que no se leen quedan vacíos para completarlos.
+  function camposDelApartado(destino) {
+    const v = vistaDeCod(destino), l = P.datos.meritos.filter((m) => (v ? m.vista === v : m.cod === destino && !m.vista) && !m.dato && !m.nota && !m.nuevo && !m.privado && m.filas.length);
+    const n = new Map();
+    l.forEach((m) => new Set(m.filas.flat().map((p) => p.e).filter(Boolean)).forEach((e) => n.set(e, (n.get(e) || 0) + 1)));
+    return [...n].filter(([, k]) => k * 3 >= l.length).map(([e]) => e);
+  }
+  function completarCampos(x, r) {
+    const ya = (e) => r.some(([q]) => q === e || (q.startsWith('Valoración global') && e.startsWith('Valoración global')));
+    camposDelApartado(x.destino).forEach((e) => { if (!ya(e)) r.push([e, '']); });
+    return r;
+  }
+  function filasPropuestas(x) { return completarCampos(x, filasPropuestas0(x)); }
+  function filasPropuestas0(x) {
+    // v0.18: si el documento es de un tipo conocido y va a su sitio, se propone su ficha completa.
+    // Se mantienen todos los campos que usa ese apartado (los de sus fichas) y se rellenan con lo leído del justificante.
+    if (x.plantilla && x.destino === x.plantilla.cod) {
+      return x.plantilla.filas.map(([e, val]) => [e, val]);
+    }
     const cod = (VISTAS[vistaDeCod(x.destino)] || {}).cod || x.destino;
     const modelo = P.datos.meritos.find((m) => m.cod === cod && !m.dato && !m.nota && m.filas.length);
     const ets = modelo ? [...new Set(modelo.filas.flat().map((p) => p.e).filter(Boolean))] : [];
@@ -499,13 +518,24 @@
     if (x.isbn) r.push([et(/ISBN/i, 'ISBN'), x.isbn]);
     return r;
   }
+  function ligarArch(caja) {
+    const re = $('#bArchRe', caja); if (re) re.onclick = async () => { const r = await op('archivarReintentar', {}); if (r) aviso(`${r.archivados} copiado${r.archivados === 1 ? '' : 's'} al disco del currículum.`, { des: true }); };
+    $$('[data-arch]', caja).forEach((b) => { b.onclick = async () => { const c = b.dataset.arch; const r = await op('archivarCarpeta', { clave: c, nombre: nombreDe(VISTAS[c] ? 'v:' + c : c) }); if (r) aviso(`${r.archivados} copiado${r.archivados === 1 ? '' : 's'} a su carpeta de E:.`, { des: true }); }; });
+  }
   function pintarNuevos() {
     const caja = $('#meritos');
+    // v0.18: justificantes ya incorporados que faltan por copiar a su carpeta de E:.
+    const pend = Object.entries(P.archivoPendiente || {});
+    const npend = pend.reduce((a, [, n]) => a + n, 0);
+    const htmlPend = !pend.length ? '' : !P.discoConectado
+      ? `<div class="pj-ban"><div><b>${esc(P.avisoDisco || 'Inserta el disco del currículum.')}</b><span>${npend} justificante${npend === 1 ? '' : 's'} pendiente${npend === 1 ? '' : 's'}. Da igual la letra de la unidad.</span></div><button class="bs prim" id="bArchRe">Ya está conectado</button></div>`
+      : `<div class="pj-ban"><div><b>${npend} justificantes incorporados sin copiar al disco del currículum</b><span>Elige la carpeta de cada apartado una vez; el programa la recuerda y copia allí los siguientes.</span></div><div>${pend.map(([c, n]) => `<button class="bs" data-arch="${esc(c)}">${esc(nombreDe(VISTAS[c] ? 'v:' + c : c))} (${n})…</button>`).join(' ')}</div></div>`;
     if (!analisis) { caja.innerHTML = '<p class="cuenta">Leyendo los documentos…</p>'; return; }
-    if (!analisis.length) { caja.innerHTML = '<p class="vacio">La carpeta está vacía: no hay méritos nuevos. Deja aquí los PDF y el programa te avisará.</p>'; return; }
-    const pdf = analisis.filter((x) => x.esPdf), otros = analisis.filter((x) => !x.esPdf);
+    if (!analisis.length) { caja.innerHTML = htmlPend + '<p class="vacio">La carpeta está vacía: no hay méritos nuevos. Deja aquí los PDF y el programa te avisará.</p>'; ligarArch(caja); return; }
+    // v0.18: los PDF que ya están en el expediente van aparte, con un botón para apartarlos todos de una vez.
+    const pdf = analisis.filter((x) => x.esPdf && !x.yaEsta), repes = analisis.filter((x) => x.esPdf && x.yaEsta), otros = analisis.filter((x) => !x.esPdf);
     const elegidos = pdf.filter((x) => x.incluir).length;
-    caja.innerHTML = `<p class="cuenta">Revisa cada mérito: <b>dónde va</b> y <b>el texto que se escribirá</b>. Marca «Confirmo» solo en los que estén bien. Al incorporar, cada PDF pasa a su apartado con su número.</p>
+    caja.innerHTML = htmlPend + `<p class="cuenta">Revisa cada mérito: <b>dónde va</b> y <b>el texto que se escribirá</b>. Marca «Confirmo» solo en los que estén bien. Al incorporar, cada PDF pasa a su apartado con su número.</p>
       ${pdf.map((x) => `<article class="nuevo ${verNuevo === x.rel ? 'on' : ''}" data-i="${analisis.indexOf(x)}">
         <div class="nmed"><div class="nfila"><b>${esc(x.nombre)}</b><button class="bs rojo" data-ver>Ver</button></div>
           ${x.yaEsta ? '<p class="nav">Este PDF ya está en el expediente. No se añade otra vez: se aparta como repetido.</p>' : ''}
@@ -515,6 +545,7 @@
           ${x.destino && x.destino.startsWith('id:') ? '<p class="cuenta">Se añade como documento de esa entrada; su texto no cambia.</p>' : `<div class="ntx"><span class="ntx-t">Texto que se escribirá en «${esc(nombreDe(x.destino))}»${x.ficha ? ' <i>(datos del DOI)</i>' : ''}</span>${(x.filas || []).map(([e, v], k) => `<div class="ntf"><input data-fe="${k}" value="${esc(e)}" placeholder="Etiqueta" aria-label="Etiqueta"><textarea data-fv="${k}" rows="${Math.min(5, Math.max(1, Math.ceil(String(v).length / 70)))}" aria-label="Valor">${esc(v)}</textarea><button class="mini mal" data-fx="${k}" aria-label="Quitar esta fila">×</button></div>`).join('')}<button class="mini" data-fa>+ Fila</button></div>`}
           <label class="nconf"><input type="checkbox" data-inc ${x.incluir ? 'checked' : ''}> Confirmo que este mérito está bien ubicado y su texto es correcto</label>
         </div></article>`).join('')}
+      ${repes.length ? `<h2 class="fh">Ya están en el expediente (${repes.length})</h2><p class="cuenta">Son copias exactas de documentos que ya tienes. No se añaden otra vez. Al apartarlos pasan a <b>_Revisar/Nuevos_repetidos</b> (no se borran) y dejan de salir aquí.</p>${repes.map((x) => `<div class="docsuelto"><span class="dn">${esc(x.nombre)}${x.donde ? `<small> → ya está en ${esc(x.donde)}</small>` : ''}</span></div>`).join('')}<div class="nfin"><button class="bs" id="nRep">Apartar ${repes.length === 1 ? 'el repetido' : `los ${repes.length} repetidos`}</button></div>` : ''}
       ${otros.length ? `<h2 class="fh">No se pueden colocar</h2><p class="cuenta">Por ahora solo se colocan PDF. Estos se quedan en la carpeta:</p>${otros.map((x) => `<div class="docsuelto"><span class="dn">${esc(x.nombre)}</span></div>`).join('')}` : ''}
       ${pdf.length ? `<div class="nfin"><button class="bs prim" id="nAct" ${elegidos ? '' : 'disabled'}>Incorporar los confirmados (${elegidos})</button><button class="bs" id="nRe">Volver a revisar la carpeta</button></div>` : ''}`;
     $$('.nuevo', caja).forEach((e) => {
@@ -527,13 +558,22 @@
       const fa = $('[data-fa]', e); if (fa) fa.onclick = () => { x.filas.push(['', '']); pintarNuevos(); };
       $('[data-ver]', e).onclick = () => { verNuevo = x.rel; $$('.nuevo', caja).forEach((o) => o.classList.toggle('on', o === e)); pintarVisor(); };
     });
+    ligarArch(caja);
     const nR = $('#nRe'); if (nR) nR.onclick = irNuevos;
+    const nRp = $('#nRep');
+    if (nRp) nRp.onclick = async () => {
+      nRp.disabled = true;
+      const r = await op('incorporar', { lista: repes.map((x) => ({ rel: x.rel, cod: 'SC' })) });
+      if (!r) { nRp.disabled = false; return; }
+      aviso(`${r.repetidos || 0} repetido${r.repetidos === 1 ? '' : 's'} apartado${r.repetidos === 1 ? '' : 's'} en _Revisar/Nuevos_repetidos.`, { des: true });
+      await irNuevos();
+    };
     const nA = $('#nAct');
     if (nA) nA.onclick = async () => {
       nA.disabled = true;
       const lista = analisis.filter((x) => x.esPdf && x.incluir).map((x) => {
         const d = x.destino || 'SC';
-        return d.startsWith('id:') ? { rel: x.rel, id: +d.slice(3), cod: x.entrada.cod } : { rel: x.rel, cod: d, titulo: x.titulo, doi: x.doi, filas: (x.filas || []).filter(([, v]) => String(v).trim()).map(([e, v]) => [{ e, v }]) };
+        return d.startsWith('id:') ? { rel: x.rel, id: +d.slice(3), cod: x.entrada.cod } : { rel: x.rel, cod: d, titulo: x.titulo, doi: x.doi, anio: x.plantilla && x.plantilla.cod === d ? x.plantilla.anio : '', filas: (x.filas || []).filter(([e, v]) => String(v).trim() || String(e).trim()).map(([e, v]) => [{ e, v }]) };
       });
       verNuevo = null;
       const r = await op('incorporar', { lista });
@@ -543,6 +583,9 @@
       if (r.colocados) partes.push(r.colocados === 1 ? '1 mérito colocado' : `${r.colocados} méritos colocados`);
       if (r.sinClasificar) partes.push(`${r.sinClasificar} en Sin clasificar`);
       if (r.repetidos) partes.push(`${r.repetidos} repetido${r.repetidos > 1 ? 's' : ''} apartado${r.repetidos > 1 ? 's' : ''}`);
+      if (r.archivados) partes.push(`${r.archivados} copiado${r.archivados > 1 ? 's' : ''} al disco del currículum`);
+      if (r.sinDisco) aviso(P.avisoDisco || 'Inserta el disco del currículum.', { mal: true });
+      if (r.sinArchivar && r.sinArchivar.length) partes.push(`${r.sinArchivar.length} sin copiar a E: (${r.sinArchivar[0]}${r.sinArchivar.length > 1 ? '…' : ''}; se reintenta al abrir)`);
       aviso(`Actualizado: ${partes.join(', ') || 'nada que colocar'}.`, { des: true });
       await irNuevos();
     };
@@ -799,7 +842,9 @@
     }
     const esPub = actual.c === '6.2';
     const deAqui = () => (actual.vista ? entradasMenu(actual.cm) : actual.cvn ? todasDe(actual.c) : entradas(actual.c));
-    const l = actual.c === 'PV' ? P.datos.meritos.filter((m) => m.nuevo) : esPub ? filtrarPubs(deAqui()) : deAqui();
+    if (actual.vista !== 'digitum') dgFiltro = null;
+    let l = actual.c === 'PV' ? P.datos.meritos.filter((m) => m.nuevo) : esPub ? filtrarPubs(deAqui()) : deAqui();
+    if (actual.vista === 'digitum' && dgFiltro) { const G = datosDigitum().grupos.find((g) => g.n === dgFiltro); if (G) { const ids = new Set(G.l.map((m) => m.id)); l = l.filter((m) => ids.has(m.id)); } else dgFiltro = null; }
     const herrAp = trabajo && actual.c && actual.c !== 'SC' && actual.c !== 'PV' ? `<div class="fil"><button class="bs prim" id="bNE">+ Añadir entrada</button>${actual.vista ? '' : '<button class="bs mal" id="bQA">Eliminar este apartado</button>'}</div>${actual.vista === 'sinubicar' ? '<p class="cuenta">Aquí están las entradas cuya carpeta de E: no dice dónde van, o que no tienen PDF. El tribunal no ve esta opción: usa «Mover a…» para llevar cada una a su sitio.</p>' : ''}${quitando ? `<div class="quita"><b>${l.length ? `Tiene ${l.length} ${l.length === 1 ? 'entrada' : 'entradas'}. ¿Qué hago con ${l.length === 1 ? 'ella' : 'ellas'}?` : '¿Eliminar este apartado?'}</b>${l.length ? `<select class="bs" id="qD" aria-label="Mover a">${opcionesAp()}</select><button class="bs" id="qM">Mover y eliminar</button>` : ''}<button class="bs mal" id="qB">${l.length ? 'Eliminar todo' : 'Eliminar'}</button><button class="bs" id="qN">Cancelar</button></div>` : ''}` : '';
     const avisoC0 = actual.c === 'C.0' && trabajo ? '<p class="cuenta">Estaban en el Word y no se han encontrado en el CVN. El tribunal no las ve, salvo las que marques «Mostrar al tribunal».</p>' : '';
     const verCuenta = trabajo && !APD(actual.c).sinNum;
@@ -808,7 +853,7 @@
     const clave = actual.cm || actual.c, sinJust = trabajo && actual.c !== 'SC' && actual.c !== 'PV' ? l.filter((m) => !m.nota && !m.dato && !m.pdfs.length) : [];
     if (propJ && propJ.k !== clave) propJ = null;
     const htmlPJ = !sinJust.length && !propJ ? '' : propJ ? htmlPropJ() : `<div class="pj-ban"><div><b>${sinJust.length} ${sinJust.length === 1 ? 'entrada sin justificante' : 'entradas sin justificante'}</b><span>El programa busca en E: el documento de cada una y te lo propone. Tú solo validas.</span></div><button class="bs prim" id="bPJ">Buscar justificantes automáticamente</button></div>`;
-    caja.innerHTML = (esPub ? (LIBROS_V.has(actual.vista) ? htmlResumenLibros(l) : htmlBiblio()) + htmlFiltroPubs() : '') + (LIBROS_OTROS.has(actual.vista) ? htmlResumenLibros(l) : '') + (actual.vista === 'indicadores' ? htmlIndicadoresCalidad(l) + htmlBiblio() : '') + (TESIS_V.has(actual.vista) ? htmlResumenTesis(l) : '') + (actual.vista === 'grupos' ? htmlLiderazgo() : '') + (actual.vista === 'software' ? htmlDesarrollo() : '') + (actual.vista === 'catedras' ? htmlCatedra() : '') + (actual.vista === 'digitum' ? htmlDigitum() : '') + avisoSC + herrAp + htmlPJ + avisoC0 + (l.length ? (verCuenta ? `<p class="cuenta">${l.length} ${l.length === 1 ? 'entrada' : 'entradas'}${esPub && l.length !== deAqui().length ? ` de ${deAqui().length}` : ''}</p>` : '') + (actual.c === '4.1' && !actual.vista && P.datos.docencia_horas ? htmlHoras() : LINEA[actual.c] && actual.vista !== 'sinubicar' && actual.vista !== 'digitum' && actual.vista !== 'hoja_servicios' ? htmlLinea(actual.c, l) : '') + (APD(actual.c).tabla && actual.vista !== 'hoja_servicios' ? htmlTabla(l) : '') + (actual.vista === 'premios' ? htmlPremiosDistinciones(l) : actual.vista === 'experiencia_deportiva' ? htmlExperienciaDeportiva(l) : actual.c === '4.2' && !actual.vista ? htmlGruposTFE(l) : conNumVista(l, () => l.map(esPub ? htmlPub : htmlMerito).join(''))) : '<p class="vacio">Este apartado no tiene entradas.</p>');
+    caja.innerHTML = (esPub ? (LIBROS_V.has(actual.vista) ? htmlResumenLibros(l) : htmlBiblio()) + htmlFiltroPubs() : '') + (LIBROS_OTROS.has(actual.vista) ? htmlResumenLibros(l) : '') + (actual.vista === 'indicadores' ? htmlIndicadoresCalidad(l) + htmlBiblio() : '') + (TESIS_V.has(actual.vista) ? htmlResumenTesis(l) : '') + (actual.vista === 'grupos' ? htmlLiderazgo() : '') + (actual.vista === 'software' ? htmlDesarrollo() : '') + (actual.vista === 'catedras' ? htmlCatedra() : '') + (actual.vista === 'digitum' ? htmlDigitum() + (dgFiltro ? `<div class="dg-fil" id="dgLista"><span>Mostrando solo la colección <b>${esc(dgFiltro)}</b> · ${l.length} documentos</span><button class="bs" id="dgTodas">Ver todas ×</button></div>` : '<div id="dgLista"></div>') : '') + avisoSC + herrAp + htmlPJ + avisoC0 + (l.length ? (verCuenta ? `<p class="cuenta">${l.length} ${l.length === 1 ? 'entrada' : 'entradas'}${esPub && l.length !== deAqui().length ? ` de ${deAqui().length}` : ''}</p>` : '') + (actual.c === '4.1' && !actual.vista && P.datos.docencia_horas ? htmlHoras() : LINEA[actual.c] && actual.vista !== 'sinubicar' && actual.vista !== 'digitum' && actual.vista !== 'hoja_servicios' ? htmlLinea(actual.c, l) : '') + (APD(actual.c).tabla && actual.vista !== 'hoja_servicios' ? htmlTabla(l) : '') + (actual.vista === 'premios' ? htmlPremiosDistinciones(l) : actual.vista === 'experiencia_deportiva' ? htmlExperienciaDeportiva(l) : actual.c === '4.2' && !actual.vista ? htmlGruposTFE(l) : conNumVista(l, () => l.map(esPub ? htmlPub : htmlMerito).join(''))) : actual.c === 'SC' && trabajo && P.datos.sin_merito.length ? '' : '<p class="vacio">Este apartado no tiene entradas.</p>');
     const bN = $('#bNE'); if (bN) bN.onclick = async () => { const r = await op('nuevo', { cod: actual.vista ? actual.cm : actual.c }, 'Entrada añadida.'); if (r) { const e = $(`.merito[data-id="${r.id}"]`); if (e) { e.scrollIntoView({ block: 'center' }); const c = $('.val.ed', e); if (c) c.click(); } } };
     $$('[data-ir]', caja).forEach((t) => { t.onclick = () => { const e = $(`.merito[data-id="${t.dataset.ir}"]`); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; });
     const bQ = $('#bQA'); if (bQ) bQ.onclick = () => { quitando = !quitando; pintarLista(); };
@@ -1018,8 +1063,8 @@
   }
 
   // ---------- Digitum (v0.17): burbujas por colección; cada punto es un documento (m.dg = {h, col}) ----------
-  const DG_C = [['tec', 'Tecnología aplicada al deporte', '#4B9BE8'], ['cancer', 'Ejercicio y cáncer de mama', '#E0668F'], ['futbol', 'Fútbol, actividad física y salud', '#2BB38A'], ['trabajo', 'Documentos de trabajo: análisis táctico', '#F2A93B'], ['datos', 'Datos abiertos', '#9C8FEA']];
-  let dgDatos = null;
+  const DG_C = [['tec', 'Tecnología aplicada al deporte', '#4B9BE8'], ['cancer', 'Ejercicio y cáncer de mama', '#E0668F'], ['futbol', 'Fútbol, actividad física y salud', '#2BB38A'], ['trabajo', 'Documentos de trabajo', '#F2A93B'], ['datos', 'Datos abiertos', '#9C8FEA']];
+  let dgDatos = null, dgFiltro = null; // v0.18: colección elegida en el panel de Digitum (filtra la lista de abajo)
   function datosDigitum() {
     const docs = P.datos.meritos.filter((m) => m.dg && (trabajo || publico(m)));
     const grupos = DG_C.map(([g, n, c]) => ({ g, n, c, l: docs.filter((m) => m.dg.col === g).sort((a, b) => String(a.anio).localeCompare(String(b.anio))) })).filter((x) => x.l.length);
@@ -1065,8 +1110,14 @@
     setTimeout(() => sec.classList.add('listo'), 600 + D.docs.length * 12);
     const hi = (gi) => { $$('[data-dgg]', sec).forEach((e) => e.classList.toggle('dim', gi >= 0 && +e.dataset.dgg !== gi)); $$('[data-dgl]', sec).forEach((b) => b.classList.toggle('on', +b.dataset.dgl === gi)); };
     const verG = (gi) => { const G = D.grupos[gi], ys = G.l.map((m) => +m.anio).filter(Boolean); hi(gi); inf.innerHTML = `<b>${esc(G.n)}</b><br>${G.l.length} documentos · ${Math.min(...ys)}${Math.max(...ys) !== Math.min(...ys) ? '–' + Math.max(...ys) : ''} · ${esc(nombreDe(G.l[0].vista ? 'v:' + G.l[0].vista : G.l[0].cod))}`; };
-    const fuera = () => { hi(-1); inf.innerHTML = base; };
-    $$('[data-dgl]', sec).forEach((b) => { b.onmouseenter = () => verG(+b.dataset.dgl); b.onmouseleave = fuera; b.onclick = () => verG(+b.dataset.dgl); });
+    const fija = D.grupos.findIndex((G) => G.n === dgFiltro);
+    const fuera = () => { if (fija >= 0) verG(fija); else { hi(-1); inf.innerHTML = base; } };
+    // Pulsar una colección la activa: abajo solo salen sus documentos. Pulsarla otra vez (o «Ver todas») lo quita.
+    const elegir = (gi) => { dgFiltro = gi >= 0 && D.grupos[gi].n !== dgFiltro ? D.grupos[gi].n : null; pintarLista(); const t = $('#dgLista'); if (dgFiltro && t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    $$('[data-dgl]', sec).forEach((b) => { b.onmouseenter = () => verG(+b.dataset.dgl); b.onmouseleave = fuera; b.onclick = () => elegir(+b.dataset.dgl); });
+    $$('circle[data-dgg]:not(.dg-p)', sec).forEach((c) => { c.style.cursor = 'pointer'; c.onmouseenter = () => verG(+c.dataset.dgg); c.onmouseleave = fuera; c.onclick = () => elegir(+c.dataset.dgg); });
+    const todas = $('#dgTodas', caja); if (todas) todas.onclick = () => elegir(-1);
+    if (fija >= 0) verG(fija);
     $$('.dg-p', sec).forEach((c) => {
       const m = D.grupos[+c.dataset.dgg].l[+c.dataset.dgi];
       c.onmouseenter = () => { hi(+c.dataset.dgg); const tit = m.dg.col === 'futbol' ? ((m.t.match(/Nombre del material:\s*(.+)$/) || [])[1] || m.t) : m.t; inf.innerHTML = `<b>${esc(tit.slice(0, 150))}</b><br>${esc(m.anio || '')} · ${esc(D.grupos[+c.dataset.dgg].n)} · acceso abierto`; };
@@ -2628,6 +2679,12 @@
         </div></section>
       <section class="aj" data-sec="busqueda"><h2>Carpetas de búsqueda de justificantes</h2><p class="cuenta">«Buscar justificantes» mira en todas estas carpetas. Tras añadir una, pulsa «Leer documentos» para que el programa lea sus PDF (solo la primera vez; luego lee únicamente los nuevos).</p><div id="buCaja"><p class="cuenta">Cargando…</p></div><div class="fil"><button class="bs prim" id="buAdd">+ Añadir carpeta</button><button class="bs" id="buLeer">Leer documentos</button></div></section>
       <section class="aj" data-sec="nuevos"><h2>Incorporar méritos nuevos</h2><p class="cuenta">Indica la carpeta donde están los PDF nuevos. El programa los lee, propone en qué apartado va cada uno y escribe su texto. Nada se incorpora hasta que lo revisas y lo confirmas mérito a mérito.</p><div id="nuCaja"><p class="cuenta">Cargando…</p></div></section>
+      <section class="aj" data-sec="digitum"><h2>Digitum</h2><p class="cuenta">Al abrir el programa se revisa Digitum (repositorio de la Universidad de Murcia). Lo nuevo entra en «Material docente en abierto (Digitum)» como <b>Por verificar</b>, con los mismos campos que las demás fichas; lo que ya estaba en el CV solo se enlaza.</p>
+        <p><label>Dirección de Digitum <input id="dgUrl" class="bs" style="min-width:320px" value="${esc((P.ajustes.digitum || {}).url || 'https://digitum.um.es')}"></label></p>
+        <p><label>Autor en Digitum <input id="dgAut" class="bs" style="min-width:320px" value="${esc((P.ajustes.digitum || {}).autor || 'Pino Ortega, José')}"></label></p>
+        <p><label><input type="checkbox" id="dgAuto" ${(P.ajustes.digitum || {}).auto === false ? '' : 'checked'}> Revisar Digitum cada vez que se abre el programa</label></p>
+        <p class="cuenta">Colecciones: Cátedra de Ejercicio, Educación y Cáncer · Material docente · Informes o documentos de trabajo · Datos de investigación.${(P.ajustes.digitum || {}).ultima ? ` Última revisión: ${new Date(P.ajustes.digitum.ultima).toLocaleString('es-ES')} (${P.ajustes.digitum.leidos || 0} documentos en Digitum).` : ''}</p>
+        <div class="fil"><button class="bs" id="dgGuarda">Guardar</button><button class="bs prim" id="dgYa">Comprobar ahora</button></div></section>
       <section class="aj" data-sec="menu"><h2>Menú</h2><div class="opc" role="group" aria-label="Menú"><button data-m="vertical" class="${vert ? 'on' : ''}">Vertical</button><button data-m="horizontal" class="${vert ? '' : 'on'}">Horizontal</button></div></section>
       <section class="aj" data-sec="cerrar"><h2>Cerrar expediente</h2><p class="cuenta">${cerrado ? `Cerrado el ${new Date(cerrado).toLocaleString('es-ES')}. No se puede modificar.` : 'Los números quedan fijos y no se puede modificar nada hasta que lo reabras.'}</p><button class="bs ${cerrado ? '' : 'mal'}" id="bCierra">${cerrado ? 'Reabrir expediente' : 'Cerrar expediente'}</button></section>
       <section class="aj" data-sec="documentos"><h2>Documentos sin usar</h2><p class="cuenta">${P.datos.sin_merito.length.toLocaleString('es-ES')} PDF de tu carpeta no están en ningún mérito. No salen en lo que entregues.</p><button class="bs" id="bVerSC">Verlos y colocarlos</button></section>
@@ -2648,10 +2705,14 @@
     $$('[data-m]', caja).forEach((b) => { b.onclick = async () => { const r = await window.api.ajuste('menu', b.dataset.m); if (r.paquete) P = r.paquete; pintarCab(); pintarMenu(); marcarActivo(); pintarAjustes(); }; });
     $('#bCierra').onclick = async () => { const r = await window.api.ajuste('cerrar', !P.ajustes.cerrado); if (r.paquete) P = r.paquete; pintarAjustes(); aviso(P.ajustes.cerrado ? 'Expediente cerrado' : 'Expediente reabierto'); };
     $('#bVerSC').onclick = () => elegir(null, 'SC', 'Sin clasificar');
+    const dgv = () => ({ url: $('#dgUrl').value, autor: $('#dgAut').value, auto: $('#dgAuto').checked });
+    $('#dgGuarda').onclick = async () => { const r = await window.api.ajuste('digitum', dgv()); if (r.paquete) P = r.paquete; aviso('Ajustes de Digitum guardados.'); };
+    $('#dgAuto').onchange = () => $('#dgGuarda').onclick();
+    $('#dgYa').onclick = async () => { const b = $('#dgYa'); b.disabled = true; b.textContent = 'Revisando Digitum…'; await window.api.ajuste('digitum', dgv()); const r = await op('digitumComprobar', {}); b.disabled = false; b.textContent = 'Comprobar ahora'; if (r) { const t = [r.nuevos.length && `${r.nuevos.length} nuevo${r.nuevos.length === 1 ? '' : 's'} (Por verificar)`, r.enlazados.length && `${r.enlazados.length} enlazado${r.enlazados.length === 1 ? '' : 's'}`, r.regrupados.length && `${r.regrupados.length} cambiado${r.regrupados.length === 1 ? '' : 's'} de colección`].filter(Boolean).join(' · '); aviso(t ? `Digitum: ${t}.` : `Digitum: todo al día (${r.leidos} documentos revisados).`, { des: !!t }); } };
     $$('[data-res]', caja).forEach((b) => { b.onclick = () => op('restaurarApartado', { cod: b.dataset.res }, 'Apartado recuperado.'); });
     const O = (actual.opcion || '').toLowerCase();
     pintarPub();
-    const sec = /visualiz|pdf|historia/.test(O) ? 'visualizacion' : /revis/.test(O) ? 'revision' : /publicar/.test(O) ? 'publicar' : /clasificar|completar/.test(O) ? 'clasificar' : /nuevos|incorporar/.test(O) ? 'nuevos' : /b[uú]squeda|justificantes/.test(O) ? 'busqueda' : /generar/.test(O) ? 'generar' : /men[uú]/.test(O) ? 'menu' : /cerrar/.test(O) ? 'cerrar' : /documentos/.test(O) ? 'documentos' : /apartados/.test(O) ? 'apartados' : null;
+    const sec = /visualiz|pdf|historia/.test(O) ? 'visualizacion' : /revis/.test(O) ? 'revision' : /publicar/.test(O) ? 'publicar' : /clasificar|completar/.test(O) ? 'clasificar' : /digitum/.test(O) ? 'digitum' : /nuevos|incorporar/.test(O) ? 'nuevos' : /b[uú]squeda|justificantes/.test(O) ? 'busqueda' : /generar/.test(O) ? 'generar' : /men[uú]/.test(O) ? 'menu' : /cerrar/.test(O) ? 'cerrar' : /documentos/.test(O) ? 'documentos' : /apartados/.test(O) ? 'apartados' : null;
     if (sec) { const e = $(`[data-sec="${sec}"]`); if (e) e.scrollIntoView({ block: 'start' }); }
   }
   // ---------- Ajustes → Carpetas de búsqueda de justificantes (v0.17) ----------
@@ -2767,6 +2828,8 @@
     else if (r.error) { $('#prog').textContent = ''; aviso(r.error, { mal: true }); }
     else $('#prog').innerHTML = '<b>Listo.</b> ' + r.salida.map(esc).join('<br>');
   }
+  // v0.18: el programa ha copiado justificantes al disco del currículum: se vuelven a leer los datos.
+  if (!CONSULTA && window.api.alRecargar) window.api.alRecargar(async (t) => { P = await window.api.leer(); pintarCab(); pintarMenu(); marcarActivo(); pintarLista(); aviso(t || 'Justificantes copiados al disco del currículum.', { des: !!t }); });
   if (!CONSULTA) window.api.alProgreso((p) => {
     const e = $('#prog');
     if (e && generando) e.innerHTML = esc(p.fase) + (p.n ? ` (${p.i} de ${p.n})<br><progress max="${p.n}" value="${p.i}"></progress>` : '');
@@ -2776,7 +2839,11 @@
   const opcionesAp = () => MENU.flatMap(([, l]) => l || []).filter(([c, , h]) => c && h !== 'h' && c !== '1' && !(P.datos.ocultos || []).includes(c) && !(actual && (actual.cm || actual.c) === c)).map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('');
   function pintarDocs() {
     const caja = $('#meritos');
-    caja.insertAdjacentHTML('beforeend', `<h2 class="fh" id="dsTit"></h2><p class="cuenta">PDF de tu carpeta que aún no están en ningún mérito. Pulsa <b>Ver</b> para abrirlo al lado y <b>Poner en…</b> para colocarlo.</p><input id="dsFiltro" type="search" placeholder="Buscar por nombre de archivo" aria-label="Buscar documentos"><div id="dsLista"></div>`);
+    // v0.18: los documentos se agrupan por el apartado del que vinieron; pulsar un grupo filtra la lista.
+    const grupos = {}; P.datos.sin_merito.forEach((x) => { grupos[x.cod || 'SC'] = (grupos[x.cod || 'SC'] || 0) + 1; });
+    const chips = Object.entries(grupos).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<button class="mini ${grupoDocs === c ? 'on' : ''}" data-gd="${esc(c)}" title="${esc(c)}">${esc(c === 'SC' ? 'Sin propuesta' : nombreDe(c))} · ${n}</button>`).join(' ');
+    caja.insertAdjacentHTML('beforeend', `<h2 class="fh" id="dsTit"></h2><p class="cuenta">PDF de tu carpeta que aún no están en ningún mérito. Pulsa <b>Ver</b> para abrirlo al lado y <b>Poner en…</b> para colocarlo. Agrupados por el apartado de donde vinieron:</p><div class="ds-grupos">${grupoDocs ? '<button class="mini" data-gd="">Todos ×</button> ' : ''}${chips}</div><input id="dsFiltro" type="search" placeholder="Buscar por nombre de archivo" aria-label="Buscar documentos"><div id="dsLista"></div>`);
+    $$('[data-gd]', caja).forEach((b) => { b.onclick = () => { grupoDocs = b.dataset.gd; pintarLista(); }; });
     const f = $('#dsFiltro');
     f.value = filtroDocs;
     f.oninput = () => { filtroDocs = f.value; listaDocs(); };
@@ -2785,9 +2852,9 @@
   function listaDocs() {
     const pal = filtroDocs.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/).filter(Boolean);
     const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const todos = P.datos.sin_merito;
+    const todos = grupoDocs ? P.datos.sin_merito.filter((x) => (x.cod || 'SC') === grupoDocs) : P.datos.sin_merito;
     const res = pal.length ? todos.map((s) => { const n = norm(nomLimpio(s.archivo)); return [s, pal.filter((p) => n.includes(p)).length]; }).filter((x) => x[1]).sort((a, b) => b[1] - a[1]).map((x) => x[0]) : todos;
-    $('#dsTit').textContent = `Documentos sin colocar (${todos.length})`;
+    $('#dsTit').textContent = grupoDocs ? `Documentos sin colocar · ${grupoDocs === 'SC' ? 'sin propuesta' : nombreDe(grupoDocs)} (${todos.length} de ${P.datos.sin_merito.length})` : `Documentos sin colocar (${todos.length})`;
     const v = res.slice(0, 60);
     $('#dsLista').innerHTML = v.map((s) => `<div class="docsuelto ${suelto === s.archivo ? 'on' : ''}" data-a="${esc(s.archivo)}"><span class="dn">${esc(nomLimpio(s.archivo))}</span><button class="bs rojo" data-vs>Ver</button><select class="bs" data-pon aria-label="Poner en un apartado"><option value="">Poner en…</option>${opcionesAp()}</select></div>`).join('') + (res.length > 60 ? `<p class="cuenta">Se muestran 60 de ${res.length}. Escribe arriba para encontrar el que buscas.</p>` : '') + (!res.length ? '<p class="vacio">No hay ningún documento con esas palabras.</p>' : '');
     $$('.docsuelto').forEach((d) => {
