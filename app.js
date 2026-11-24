@@ -1132,7 +1132,7 @@
     const txt = (m) => m.t + ' ' + m.filas.flat().map((p) => p.e + ' ' + p.v).join(' ');
     const ipGrupo = vis('grupos').filter((m) => /investigador principal|\(IP\)|responsable/i.test(txt(m))).length;
     const coordGid = vis('gid').filter((m) => /coordinador/i.test(txt(m)) && !/ayuda/i.test(m.t)).length;
-    const ipProy = [...vis('proyectos'), ...vis('contratos')].filter((m) => { const c = {}; m.filas.flat().forEach((p) => { c[p.e] = c[p.e] || p.v; }); return /principal|coordinador|responsable/i.test(c['Grado de contribución'] || '') || /pino/i.test(c['Nombres investigadores principales (IP, Co-IP,...)'] || ''); }).length;
+    const ipProy = [...vis('proyectos'), ...vis('contratos')].filter((m) => { const c = {}; m.filas.flat().forEach((p) => { c[p.e] = c[p.e] || p.v; }); return /principal|coordinador|responsable/i.test(c['Grado de contribución'] || c['Función'] || '') || /pino/i.test(c['Nombres investigadores principales (IP, Co-IP,...)'] || c['Investigador/a responsable'] || ''); }).length;
     const tesis = vis('tesis').length, dir = vis('dir_congresos').length;
     const editor = vis('editor').filter((m) => /associate|guest|topic/i.test(txt(m))).length;
     const caja = (n, t) => (n ? `<div class="rl-k"><b>${n}</b><span>${t}</span></div>` : '');
