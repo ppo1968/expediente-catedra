@@ -27,6 +27,16 @@
     if (cache.size > 12) { const [k, v] = cache.entries().next().value; URL.revokeObjectURL(v); cache.delete(k); }
     return { blob: u };
   }
+  // v0.19: descarga un documento (Word o PDF) cifrado con su tipo correcto.
+  const TIPO = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+  async function archivo(rel) {
+    const m = window.EXPEDIENTE.mapa[rel];
+    if (!m) throw new Error('falta');
+    if (m.url) return { url: m.url };
+    if (m.grande) return { grande: true };
+    const datos = await abrir(await traer('d/' + m.id + '.bin'));
+    return { blob: URL.createObjectURL(new Blob([datos], { type: TIPO[rel.split('.').pop().toLowerCase()] || 'application/octet-stream' })) };
+  }
   function cargar(src) {
     return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.body.append(s); });
   }
@@ -38,7 +48,7 @@
       throw new Error('Clave incorrecta.');
     }
     window.EXPEDIENTE = datos;
-    window.CIFRADO = { pdf };
+    window.CIFRADO = { pdf, archivo };
     // La clave no se guarda: solo la llave derivada, y solo en esta pestaña.
     try { sessionStorage.setItem('llave', JSON.stringify(await crypto.subtle.exportKey('jwk', llave))); } catch (e) { /* sin almacenamiento */ }
     $('#acceso').hidden = true;
@@ -65,7 +75,7 @@
       if (j) {
         llave = await crypto.subtle.importKey('jwk', JSON.parse(j), { name: 'AES-GCM' }, true, ['decrypt']);
         window.EXPEDIENTE = JSON.parse(DEC.decode(await abrir(await traer('e.bin'))));
-        window.CIFRADO = { pdf };
+        window.CIFRADO = { pdf, archivo };
         $('#acceso').hidden = true;
         await cargar('arbol.js'); await cargar('app.js');
         return;

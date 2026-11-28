@@ -150,6 +150,7 @@
 
   function pintarCab() {
     pintarBuscador();
+    { let b = $('#bDescCV'); if (!b) { b = document.createElement('button'); b.id = 'bDescCV'; b.className = 'bcab desc'; b.textContent = '⇩ Descargar CV'; b.title = 'Descargar el currículum en Word o PDF'; b.onclick = () => abrirDescargas(); $('.cabder').prepend(b); } b.hidden = !verDescargas() || (!CONSULTA && trabajo); }
     document.body.classList.toggle('vert', (P.ajustes.menu || 'horizontal') === 'vertical');
     if (CONSULTA) { $('.modo').hidden = true; $('#bDes').hidden = true; $('#bEd').hidden = true; $('#bSC').hidden = true; document.body.classList.add('tribunal'); return; }
     const n = P.datos.meritos.filter((m) => m.cod === 'SC').length + P.datos.sin_merito.length;
@@ -672,8 +673,9 @@
       const h = g.aps.map(lin).join('');
       return h ? `<section class="ig"><h2>${esc(g.gr)}</h2>${h}</section>` : '';
     }).join('');
-    $('#meritos').innerHTML = (trabajo ? `<div class="fil historia-preferencias"><button class="bs" id="hRestaurar">${POR().oculta ? 'Activar vídeo / historia de inicio' : 'Ocultar vídeo / historia al tribunal'}</button><span class="cuenta">${POR().oculta ? 'Actualmente oculto al tribunal' : 'Visible al tribunal'}</span></div>` : '') + htmlHistoria() + `<div id="cifras">${htmlIndicadores()}</div>` + htmlHitos() + htmlSobreMi() + `<h2 class="indt">Índice del currículum</h2><div class="portada"><div><p class="pcvn">Currículum vitae normalizado (CVN)</p><p class="pdet">Cada apartado sigue los títulos, epígrafes y orden del CVN. Pulsa uno para verlo con sus documentos.</p></div>${htmlFoto()}</div><div class="indice">${grupos}</div>`;
+    $('#meritos').innerHTML = bandaDescargas() + (trabajo ? `<div class="fil historia-preferencias"><button class="bs" id="hRestaurar">${POR().oculta ? 'Activar vídeo / historia de inicio' : 'Ocultar vídeo / historia al tribunal'}</button><span class="cuenta">${POR().oculta ? 'Actualmente oculto al tribunal' : 'Visible al tribunal'}</span></div>` : '') + htmlHistoria() + `<div id="cifras">${htmlIndicadores()}</div>` + htmlHitos() + htmlSobreMi() + `<h2 class="indt">Índice del currículum</h2><div class="portada"><div><p class="pcvn">Currículum vitae normalizado (CVN)</p><p class="pdet">Cada apartado sigue los títulos, epígrafes y orden del CVN. Pulsa uno para verlo con sus documentos.</p></div>${htmlFoto()}</div><div class="indice">${grupos}</div>`;
     $$('[data-ic]').forEach((b) => { b.onclick = () => irA(b.dataset.ic); });
+    { const bd = $('#dcvAbrirBanda'); if (bd) bd.onclick = abrirDescargas; }
     $$('.hit-p').forEach((b) => { b.onclick = () => irTrayectoria(b.dataset.a); });
     ligarFoto();
     ligarIndicadores();
@@ -2670,6 +2672,8 @@
       <section class="aj" data-sec="revision"><h2>Revisar, mostrar y eliminar</h2><p><b>Marcar como revisado:</b> retira la ficha de «Por verificar». No confirma sus PDF ni cambia si es visible al tribunal.</p><p><b>Mostrar / Ocultar al tribunal:</b> controla la visibilidad de la ficha.</p><p><b>Aceptar un PDF propuesto:</b> confirma que es el justificante de esa ficha.</p><p><b>Eliminar:</b> retira la ficha del CV; sus PDF se conservan en Sin clasificar si no los utiliza otra ficha. Puedes recuperar la ficha con Deshacer.</p><p><b>Duplicar:</b> crea una copia del texto sin PDF, oculta al tribunal hasta que la completes y decidas mostrarla.</p></section>
       <section class="aj" data-sec="generar"><h2>Generar versiones</h2><p class="cuenta">Salen como en la vista Tribunal. Elige una carpeta de ruta corta, como el Escritorio o un pendrive.${pend ? ` Ahora mismo, ${pend.toLocaleString('es-ES')} méritos no tienen un PDF confirmado.` : ''}</p>
         <div class="tarjs">${salida.map(([k, t, d]) => `<article class="tarj"><h3>${t}</h3><p>${d}</p><button class="bs prim" data-g="${k}">Generar</button></article>`).join('')}</div><div id="prog" role="status"></div></section>
+      <section class="aj" data-sec="version" id="secVersion"><h2>Versión</h2>${P.version ? `<p><b>Expediente ${esc(P.version.numero)}</b> <span class="cuenta">(carpeta Versiones\\${esc(P.version.carpeta)})</span></p>${P.version.cambios ? `<details><summary>Ver los cambios de esta versión</summary><pre class="ver-cambios">${esc(P.version.cambios)}</pre></details>` : ''}` : '<p class="cuenta">Sin información de versión.</p>'}</section>
+      <section class="aj" data-sec="documentoscv" id="secDocCV"><h2>Documentos del CV (Word y PDF)</h2><div id="docCVCaja"></div></section>
       <section class="aj" data-sec="clasificar"><h2>Completar y clasificar méritos</h2><p class="cuenta">El programa lee, compara y propone. Tú confirmas mérito a mérito (o todos los de seguridad alta de una vez).</p>
         <div class="tarjs">
           <article class="tarj"><h3>Publicaciones de OpenAlex</h3><p>${P.biblio ? `${P.faltan} ${P.faltan === 1 ? 'publicación está' : 'publicaciones están'} en OpenAlex y no en tu CV. Datos del ${new Date(P.biblio.fecha).toLocaleDateString('es-ES')}.` : 'Trae tus datos de OpenAlex: citas, índice h y las publicaciones que faltan en el CV.'}</p><div class="fil"><button class="bs prim" data-cl="openalex" ${P.biblio && P.faltan ? '' : 'disabled'}>Revisar</button><button class="bs" id="ajOA">${P.biblio ? 'Actualizar' : 'Traer datos'}</button></div></article>
@@ -2696,6 +2700,7 @@
     const filtroAj = document.createElement('div'); filtroAj.className = 'fil'; filtroAj.innerHTML = '<label for="buscarAjustes">Buscar en ajustes</label><input class="bs" type="search" id="buscarAjustes" placeholder="PDF, vídeo, buscar, revisar…">'; caja.prepend(filtroAj);
     $('#buscarAjustes').oninput = e => { const q = e.target.value.toLocaleLowerCase('es'); $$('section.aj', caja).forEach(s => { s.hidden = !s.textContent.toLocaleLowerCase('es').includes(q); }); };
     $$('[data-g]', caja).forEach((b) => { b.onclick = () => generar(b.dataset.g); });
+    pintarDocCV();
     pintarCarpetaNuevos();
     pintarOrigenAj();
     pintarBusqueda();
@@ -2712,7 +2717,7 @@
     $$('[data-res]', caja).forEach((b) => { b.onclick = () => op('restaurarApartado', { cod: b.dataset.res }, 'Apartado recuperado.'); });
     const O = (actual.opcion || '').toLowerCase();
     pintarPub();
-    const sec = /visualiz|pdf|historia/.test(O) ? 'visualizacion' : /revis/.test(O) ? 'revision' : /publicar/.test(O) ? 'publicar' : /clasificar|completar/.test(O) ? 'clasificar' : /digitum/.test(O) ? 'digitum' : /nuevos|incorporar/.test(O) ? 'nuevos' : /b[uú]squeda|justificantes/.test(O) ? 'busqueda' : /generar/.test(O) ? 'generar' : /men[uú]/.test(O) ? 'menu' : /cerrar/.test(O) ? 'cerrar' : /documentos/.test(O) ? 'documentos' : /apartados/.test(O) ? 'apartados' : null;
+    const sec = /visualiz|pdf|historia/.test(O) ? 'visualizacion' : /revis/.test(O) ? 'revision' : /publicar/.test(O) ? 'publicar' : /clasificar|completar/.test(O) ? 'clasificar' : /digitum/.test(O) ? 'digitum' : /nuevos|incorporar/.test(O) ? 'nuevos' : /b[uú]squeda|justificantes/.test(O) ? 'busqueda' : /versi[oó]n/.test(O) ? 'version' : /documentos del cv|cvn|cva|descargar/.test(O) ? 'documentoscv' : /generar/.test(O) ? 'generar' : /men[uú]/.test(O) ? 'menu' : /cerrar/.test(O) ? 'cerrar' : /documentos/.test(O) ? 'documentos' : /apartados/.test(O) ? 'apartados' : null;
     if (sec) { const e = $(`[data-sec="${sec}"]`); if (e) e.scrollIntoView({ block: 'start' }); }
   }
   // ---------- Ajustes → Carpetas de búsqueda de justificantes (v0.17) ----------
@@ -2815,6 +2820,96 @@
     };
     window.api.estadoPub().then(pinta);
     window.api.alPublicacion(pinta);
+  }
+  // ---------- v0.19 · Documentos del CV (Word y PDF) y descarga para el tribunal ----------
+  function tamTxt(b) { return b > 1048576 ? `${(b / 1048576).toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1024))} KB`; }
+  var generandoCV = false;
+  let dcvAbierto = null; // documento con la lista de apartados desplegada
+  function pintarDocCV() {
+    const caja = $('#docCVCaja'); if (!caja) return;
+    const op = P.documentosCVOp, UI = P.documentosCVUI, gen = P.documentosCV || { archivos: [] };
+    if (!op || !UI || !UI.apartados) { caja.innerHTML = '<p class="cuenta">Esta versión no puede generar documentos.</p>'; return; }
+    const todos = (t) => UI.apartados[t].flatMap((g) => g.aps.map(([c]) => c));
+    const marcados = (t) => (Array.isArray(op.docs[t].apartados) ? op.docs[t].apartados : todos(t));
+    const tarjeta = (t) => {
+      const x = op.docs[t], m = new Set(marcados(t)), n = todos(t).length;
+      const ck = (k, txt, d) => `<label class="dcv-ck"><input type="checkbox" data-dcv="${t}|${k}" ${x[k] ? 'checked' : ''} ${d ? 'disabled' : ''}><span>${txt}</span></label>`;
+      const lista = dcvAbierto === t ? `<div class="dcv-aps"><div class="fil"><button class="bs" data-dcvtodo="${t}|1">Marcar todos</button><button class="bs" data-dcvtodo="${t}|0">Quitar todos</button></div>${UI.apartados[t].map((g) => `<fieldset><legend><label><input type="checkbox" data-dcvgr="${t}|${esc(g.grupo)}" ${g.aps.every(([c]) => m.has(c)) ? 'checked' : ''}> ${esc(g.grupo)}</label></legend>${g.aps.map(([c, nom]) => `<label class="dcv-ap"><input type="checkbox" data-dcvap="${t}|${esc(c)}" ${m.has(c) ? 'checked' : ''}> ${esc(nom)}</label>`).join('')}</fieldset>`).join('')}</div>` : '';
+      return `<article class="dcv-doc-t"><h3>${esc(UI.tipos[t])}</h3>
+        <div class="fil">${ck('word', 'Word')}${ck('pdf', 'PDF')}${ck('tribunal', 'El tribunal lo puede descargar', !(x.word || x.pdf))}${ck('narrativas', 'Explicaciones narrativas')}</div>
+        <button class="bs dcv-apb" data-dcvver="${t}" aria-expanded="${dcvAbierto === t}">Apartados: ${m.size} de ${n} ${dcvAbierto === t ? '▴' : '▾'}</button>${lista}</article>`;
+    };
+    const lista = gen.archivos.length ? gen.archivos.map((a) => { const vis = op.descargar && op.docs[a.tipo] && op.docs[a.tipo].tribunal; return `<div class="fila dcv-doc"><span class="dcv-f ${a.formato}">${a.formato === 'pdf' ? 'PDF' : 'Word'}</span><span style="flex:1">${esc(a.nombre)} <small class="cuenta">${tamTxt(a.bytes)}</small></span><span class="dcv-vis ${vis ? 'si' : ''}">${vis ? 'El tribunal lo puede descargar' : 'Solo para ti'}</span><button class="bs" data-dcvab="${esc(a.rel)}">Abrir</button></div>`; }).join('') : '<p class="cuenta">Todavía no hay documentos generados.</p>';
+    caja.innerHTML = `<p class="cuenta">Para cada documento: Word y/o PDF, si el tribunal lo puede descargar, si se incluyen las explicaciones narrativas y qué apartados salen.</p>
+      <div class="dcv-docs">${Object.keys(UI.tipos).map(tarjeta).join('')}</div>
+      <p><label>Encabezado de página <input id="dcvEnc" class="bs" style="width:100%" value="${esc(op.encabezado)}"></label></p>
+      <p class="fil"><label>Pie de página <input id="dcvPie" class="bs" style="min-width:260px" value="${esc(op.pie)}"></label><label>Publicaciones en el CVN resumen <input id="dcvPub" class="bs" type="number" min="3" max="25" style="width:80px" value="${op.publicaciones}"></label></p>
+      <p><label><input type="checkbox" id="dcvDesc" ${op.descargar ? 'checked' : ''}> Permitir que el tribunal descargue los documentos marcados</label></p>
+      <p><label><input type="checkbox" id="dcvPor" ${op.enPortada ? 'checked' : ''} ${op.descargar ? '' : 'disabled'}> Mostrarlos en la portada al abrir el expediente (además del botón «Descargar CV» de arriba)</label></p>
+      <div class="fil"><button class="bs prim" id="dcvGen">Generar documentos</button><span id="dcvProg" class="cuenta" role="status">${gen.generado ? `Generados el ${new Date(gen.generado).toLocaleString('es-ES')}.` : ''}</span></div>
+      ${gen.aviso ? `<p class="dcv-aviso">${esc(gen.aviso)}</p>` : ''}
+      <div class="dcv-lista">${lista}</div>`;
+    const nuevo = () => { const o = JSON.parse(JSON.stringify(op)); o.encabezado = $('#dcvEnc').value; o.pie = $('#dcvPie').value; o.publicaciones = +$('#dcvPub').value || 10; o.descargar = $('#dcvDesc').checked; o.enPortada = $('#dcvPor').checked; return o; };
+    const guardar = async (o, texto) => { const r = await window.api.ajuste('documentosCV', o); if (r.error) { aviso(r.error, { mal: true }); return; } if (r.paquete) P = r.paquete; pintarDocCV(); pintarCab(); if (texto) aviso(texto); };
+    $$('[data-dcv]', caja).forEach((i) => { i.onchange = () => { const o = nuevo(); const [t, k] = i.dataset.dcv.split('|'); o.docs[t][k] = i.checked; guardar(o, 'Guardado.'); }; });
+    $$('[data-dcvap]', caja).forEach((i) => { i.onchange = () => { const o = nuevo(); const [t, c] = i.dataset.dcvap.split('|'); const s = new Set(marcados(t)); if (i.checked) s.add(c); else s.delete(c); o.docs[t].apartados = todos(t).filter((x) => s.has(x)); guardar(o); }; });
+    $$('[data-dcvgr]', caja).forEach((i) => { i.onchange = () => { const o = nuevo(); const [t, gr] = i.dataset.dcvgr.split('|'); const g = UI.apartados[t].find((x) => x.grupo === gr); const s = new Set(marcados(t)); g.aps.forEach(([c]) => (i.checked ? s.add(c) : s.delete(c))); o.docs[t].apartados = todos(t).filter((x) => s.has(x)); guardar(o); }; });
+    $$('[data-dcvtodo]', caja).forEach((b) => { b.onclick = () => { const o = nuevo(); const [t, v] = b.dataset.dcvtodo.split('|'); o.docs[t].apartados = v === '1' ? null : []; guardar(o); }; });
+    $$('[data-dcvver]', caja).forEach((b) => { b.onclick = () => { dcvAbierto = dcvAbierto === b.dataset.dcvver ? null : b.dataset.dcvver; pintarDocCV(); }; });
+    ['#dcvDesc', '#dcvPor'].forEach((s) => { $(s, caja).onchange = () => guardar(nuevo(), 'Guardado.'); });
+    ['#dcvEnc', '#dcvPie', '#dcvPub'].forEach((s) => { $(s, caja).onchange = () => guardar(nuevo(), 'Texto guardado. Vuelve a generar los documentos para aplicarlo.'); });
+    $$('[data-dcvab]', caja).forEach((b) => { b.onclick = async () => { const e = await window.api.abrirDocCV(b.dataset.dcvab); if (e) aviso(e, { mal: true }); }; });
+    $('#dcvGen').onclick = async () => {
+      if (generandoCV) return;
+      if (Object.keys(UI.tipos).some((t) => (op.docs[t].word || op.docs[t].pdf) && Array.isArray(op.docs[t].apartados) && !op.docs[t].apartados.length)) { aviso('Hay un documento sin ningún apartado marcado.', { mal: true }); return; }
+      await guardar(nuevo());
+      generandoCV = true; $('#dcvGen').disabled = true; $('#dcvProg').textContent = 'Preparando…';
+      const r = await window.api.generarDocumentosCV();
+      generandoCV = false;
+      if (r.error) { aviso(r.error, { mal: true }); pintarDocCV(); return; }
+      if (r.paquete) P = r.paquete;
+      pintarDocCV(); pintarCab();
+      aviso(r.aviso || 'Documentos generados.', { mal: !!r.aviso });
+    };
+  }
+  if (!CONSULTA && window.api.alProgresoDocCV) window.api.alProgresoDocCV((p) => { const e = $('#dcvProg'); if (e && generandoCV) e.innerHTML = esc(p.fase) + (p.n ? ` (${p.i} de ${p.n})` : ''); });
+  // Lo que se puede descargar: en la versión del tribunal, lo publicado; en la aplicación, lo generado (y si el tribunal lo verá).
+  function descargables() {
+    if (CONSULTA) return (P.descargas || []).map((x) => ({ ...x, vis: true }));
+    const op = P.documentosCVOp || {};
+    return ((P.documentosCV || {}).archivos || []).map((a) => ({ ...a, vis: !!(op.descargar && op.docs && op.docs[a.tipo] && op.docs[a.tipo].tribunal) })).filter((a) => trabajo || a.vis);
+  }
+  function verDescargas() { return descargables().length > 0; }
+  async function descargarDoc(d) {
+    const nombre = d.rel.split('/').pop();
+    if (!CONSULTA) { const r = await window.api.descargarDocCV(d.rel); if (r && r.error) aviso(r.error, { mal: true }); else if (r && r.ok) aviso('Documento guardado.'); return; }
+    let url = urlDe(d.rel);
+    if (window.CIFRADO && window.CIFRADO.archivo) {
+      aviso('Preparando la descarga…');
+      try { const r = await window.CIFRADO.archivo(d.rel); if (r.grande) { aviso('Este documento es demasiado grande para la web.', { mal: true }); return; } url = r.url || r.blob; } catch (e) { aviso('No se ha podido descargar el documento.', { mal: true }); return; }
+    }
+    const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.append(a); a.click(); a.remove();
+  }
+  function htmlDescargas(lista) {
+    const grupos = {};
+    lista.forEach((d) => { const k = d.nombre; (grupos[k] = grupos[k] || []).push(d); });
+    return Object.entries(grupos).map(([g, l]) => `<div class="dcv-g"><h3>${esc(g)}</h3>${l.map((d) => `<button class="dcv-item" data-dcvd="${esc(d.rel)}"><span class="dcv-f ${d.formato}">${d.formato === 'pdf' ? 'PDF' : 'Word'}</span><span class="dcv-n">${d.formato === 'pdf' ? 'PDF, para consultar e imprimir' : 'Word, editable'}</span><small>${tamTxt(d.bytes)}</small>${!CONSULTA && !d.vis ? '<em>No visible al tribunal</em>' : ''}<b>⇩</b></button>`).join('')}</div>`).join('');
+  }
+  function ligarDescargas(caja) { const l = descargables(); $$('[data-dcvd]', caja).forEach((b) => { b.onclick = () => descargarDoc(l.find((d) => d.rel === b.dataset.dcvd)); }); }
+  function abrirDescargas() {
+    const l = descargables();
+    let m = $('#dcvModal');
+    if (!m) { m = document.createElement('div'); m.id = 'dcvModal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); document.body.append(m); }
+    m.innerHTML = `<div class="dcv-caja"><header><h2>Descargar el currículum</h2><button class="bs" id="dcvCerrar">Cerrar</button></header>${l.length ? htmlDescargas(l) : '<p class="cuenta">No hay documentos para descargar.</p>'}<p class="cuenta">Word (.docx) para leer o imprimir; PDF para consultar tal cual.</p></div>`;
+    m.hidden = false;
+    m.onclick = (e) => { if (e.target === m) m.hidden = true; };
+    $('#dcvCerrar').onclick = () => { m.hidden = true; };
+    ligarDescargas(m);
+  }
+  function bandaDescargas() {
+    const enPor = CONSULTA ? P.descargasPortada !== false : (P.documentosCVOp || {}).enPortada !== false;
+    if (!verDescargas() || !enPor) return '';
+    return `<section class="dcv-banda"><div><h2>Descargar el currículum</h2><p>CVN completo, CVN resumen y CV institucional de la Universidad de Murcia, en Word y PDF.</p></div><button class="bs prim" id="dcvAbrirBanda">⇩ Descargar CV</button></section>`;
   }
   async function generar(tipo) {
     if (generando) return;
