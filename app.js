@@ -9,7 +9,7 @@
   const CONSULTA = !window.api;
   let P = CONSULTA ? window.EXPEDIENTE : await window.api.leer();
   let MENU = P.menu || copia(INICIAL);
-  { const aj = MENU.find((x) => x[0] === 'Ajustes'), base = (INICIAL.find((x) => x[0] === 'Ajustes') || [])[1] || []; if (aj && aj[1]) base.forEach((o, i) => { if (!aj[1].some((q) => q[1] === o[1])) aj[1].splice(Math.min(i, aj[1].length), 0, o.slice()); }); }
+  { const aj = MENU.find((x) => x[0] === 'Ajustes'), base = (INICIAL.find((x) => x[0] === 'Ajustes') || [])[1] || []; if (aj) aj[1] = base.map((o) => o.slice()); } // v0.19: Ajustes siempre con sus 6 grupos
   let quitando = false, generando = false, trabajo = !CONSULTA, filtroDocs = '', grupoDocs = '', suelto = null, actual = null, sel = null, selSha = null, editando = false, abiertoB = 3, pilaMenu = [];
   const urlDe = (r) => (/^(data|blob):/.test(r) ? r : /^[A-Za-z]:\//.test(r) ? 'file:///' + r.split('/').map((x, i) => (i ? encodeURIComponent(x) : x)).join('/') : (P.baseUrl || '') + r.split('/').map(encodeURIComponent).join('/'));
   const buscar = (id) => P.datos.meritos.find((m) => m.id === id);
@@ -229,7 +229,7 @@
     const AJ = CONSULTA ? null : SINOC.find(([t]) => t === 'Ajustes');
     const VIS = trabajo ? SINOC : [...SINOC.map(([t, l, cd]) => [t, l && sinTitulosVacios(l.filter((o) => o[2] === 'h' || hay(o[0]))), cd]).filter(([t, l, cd]) => t !== 'Ajustes' && (l ? l.length : !cd || cd === 'T' || hay(cd))), ...(AJ ? [AJ] : [])];
     nav.innerHTML = VIS.map(([t, l, cd], i) => {
-      const con = l && l.length;
+      const con = l && l.length && t !== 'Ajustes'; // v0.20: Ajustes abre su página directamente (menú a la izquierda)
       return `<div class="item ${con ? 'tiene' : ''} ${i >= VIS.length - 3 ? 'dcha' : ''}" data-i="${i}" data-cd="${esc(cd || '')}"><button aria-haspopup="${con ? 'true' : 'false'}" aria-expanded="false">${esc(t)}</button>${con ? `<div class="desp sinc">${l.map((o) => (o[2] === 'h' ? (o[0] ? `<button class="dh dhb" data-c="${esc(o[0])}" data-n="${esc(o[1])}"><span>${esc(o[1])}</span></button>` : `<div class="dh">${esc(o[1])}</div>`) : `<button class="${APD(o[0]).sub ? 'dentro' : ''}" data-c="${esc(o[0])}" data-n="${esc(o[1])}"><span>${esc(o[1])}</span></button>`)).join('')}</div>` : ''}</div>`;
     }).join('');
     items = $$('.item', nav);
@@ -2673,6 +2673,7 @@
       <section class="aj" data-sec="generar"><h2>Generar versiones</h2><p class="cuenta">Salen como en la vista Tribunal. Elige una carpeta de ruta corta, como el Escritorio o un pendrive.${pend ? ` Ahora mismo, ${pend.toLocaleString('es-ES')} méritos no tienen un PDF confirmado.` : ''}</p>
         <div class="tarjs">${salida.map(([k, t, d]) => `<article class="tarj"><h3>${t}</h3><p>${d}</p><button class="bs prim" data-g="${k}">Generar</button></article>`).join('')}</div><div id="prog" role="status"></div></section>
       <section class="aj" data-sec="version" id="secVersion"><h2>Versión</h2>${P.version ? `<p><b>Expediente ${esc(P.version.numero)}</b> <span class="cuenta">(carpeta Versiones\\${esc(P.version.carpeta)})</span></p>${P.version.cambios ? `<details><summary>Ver los cambios de esta versión</summary><pre class="ver-cambios">${esc(P.version.cambios)}</pre></details>` : ''}` : '<p class="cuenta">Sin información de versión.</p>'}</section>
+      <section class="aj" data-sec="cvn" id="secCVN"><h2>Actualizar CVN</h2><div id="cvnCaja"><p class="cuenta">Cargando…</p></div></section>
       <section class="aj" data-sec="documentoscv" id="secDocCV"><h2>Documentos del CV (Word y PDF)</h2><div id="docCVCaja"></div></section>
       <section class="aj" data-sec="clasificar"><h2>Completar y clasificar méritos</h2><p class="cuenta">El programa lee, compara y propone. Tú confirmas mérito a mérito (o todos los de seguridad alta de una vez).</p>
         <div class="tarjs">
@@ -2701,6 +2702,7 @@
     $('#buscarAjustes').oninput = e => { const q = e.target.value.toLocaleLowerCase('es'); $$('section.aj', caja).forEach(s => { s.hidden = !s.textContent.toLocaleLowerCase('es').includes(q); }); };
     $$('[data-g]', caja).forEach((b) => { b.onclick = () => generar(b.dataset.g); });
     pintarDocCV();
+    pintarCVN();
     pintarCarpetaNuevos();
     pintarOrigenAj();
     pintarBusqueda();
@@ -2715,10 +2717,40 @@
     $('#dgAuto').onchange = () => $('#dgGuarda').onclick();
     $('#dgYa').onclick = async () => { const b = $('#dgYa'); b.disabled = true; b.textContent = 'Revisando Digitum…'; await window.api.ajuste('digitum', dgv()); const r = await op('digitumComprobar', {}); b.disabled = false; b.textContent = 'Comprobar ahora'; if (r) { const t = [r.nuevos.length && `${r.nuevos.length} nuevo${r.nuevos.length === 1 ? '' : 's'} (Por verificar)`, r.enlazados.length && `${r.enlazados.length} enlazado${r.enlazados.length === 1 ? '' : 's'}`, r.regrupados.length && `${r.regrupados.length} cambiado${r.regrupados.length === 1 ? '' : 's'} de colección`].filter(Boolean).join(' · '); aviso(t ? `Digitum: ${t}.` : `Digitum: todo al día (${r.leidos} documentos revisados).`, { des: !!t }); } };
     $$('[data-res]', caja).forEach((b) => { b.onclick = () => op('restaurarApartado', { cod: b.dataset.res }, 'Apartado recuperado.'); });
+    // v0.19: Ajustes por grupos, con barra lateral. Solo se ve el grupo elegido.
     const O = (actual.opcion || '').toLowerCase();
-    pintarPub();
-    const sec = /visualiz|pdf|historia/.test(O) ? 'visualizacion' : /revis/.test(O) ? 'revision' : /publicar/.test(O) ? 'publicar' : /clasificar|completar/.test(O) ? 'clasificar' : /digitum/.test(O) ? 'digitum' : /nuevos|incorporar/.test(O) ? 'nuevos' : /b[uú]squeda|justificantes/.test(O) ? 'busqueda' : /versi[oó]n/.test(O) ? 'version' : /documentos del cv|cvn|cva|descargar/.test(O) ? 'documentoscv' : /generar/.test(O) ? 'generar' : /men[uú]/.test(O) ? 'menu' : /cerrar/.test(O) ? 'cerrar' : /documentos/.test(O) ? 'documentos' : /apartados/.test(O) ? 'apartados' : null;
-    if (sec) { const e = $(`[data-sec="${sec}"]`); if (e) e.scrollIntoView({ block: 'start' }); }
+    const GRUPOS = [
+      ['version', 'Versión', ['version']],
+      ['documentos', 'Documentos del CV', ['documentoscv']],
+      ['cvn', 'Actualizar CVN', ['cvn']],
+      ['generar', 'Generar versiones', ['generar']],
+      ['publicar', 'Publicar en la web', ['publicar']],
+      ['meritos', 'Méritos y justificantes', ['clasificar', 'nuevos', 'digitum', 'busqueda', 'revision', 'documentos', 'apartados']],
+      ['visual', 'Visualización y menú', ['visualizacion', 'menu', 'cerrar']],
+    ];
+    const grupoDe = (o) => (/versi/.test(o) ? 'version' : /actualizar cvn/.test(o) ? 'cvn' : /documentos del cv/.test(o) ? 'documentos' : /generar/.test(o) ? 'generar' : /publicar/.test(o) ? 'publicar'
+      : /m[eé]rito|justificante|digitum|clasific|incorpor|b[uú]squeda|sin usar|eliminad|revis/.test(o) ? 'meritos' : /visualiz|men[uú]|cerrar/.test(o) ? 'visual' : null);
+    let grupo = grupoDe(O) || pintarAjustes.grupo || 'version';
+    const secciones = $$('section.aj', caja);
+    const cuerpo = document.createElement('div'); cuerpo.className = 'aj-cuerpo';
+    secciones.forEach((x) => cuerpo.append(x));
+    const nav = document.createElement('nav'); nav.className = 'aj-nav'; nav.setAttribute('aria-label', 'Grupos de ajustes');
+    nav.innerHTML = GRUPOS.map(([k, t]) => `<button data-ajg="${k}">${esc(t)}</button>`).join('');
+    const marco = document.createElement('div'); marco.className = 'aj-marco'; marco.append(nav, cuerpo);
+    caja.append(marco);
+    const mostrar = (g) => {
+      grupo = g; pintarAjustes.grupo = g;
+      const vis = new Set((GRUPOS.find((x) => x[0] === g) || GRUPOS[0])[2]);
+      secciones.forEach((x) => { x.hidden = !vis.has(x.dataset.sec); });
+      $$('[data-ajg]', nav).forEach((b) => b.classList.toggle('on', b.dataset.ajg === g));
+      $('#sel2').textContent = 'Ajustes · ' + (GRUPOS.find((x) => x[0] === g) || GRUPOS[0])[1];
+      $('#sel1').textContent = 'Ajustes';
+      $('#lista').scrollTop = 0;
+    };
+    $$('[data-ajg]', nav).forEach((b) => { b.onclick = () => { const bs = $('#buscarAjustes'); if (bs) bs.value = ''; mostrar(b.dataset.ajg); }; });
+    // El buscador busca en todos los grupos.
+    $('#buscarAjustes').oninput = (e) => { const q = e.target.value.toLocaleLowerCase('es'); if (!q) { mostrar(grupo); return; } secciones.forEach((x) => { x.hidden = !x.textContent.toLocaleLowerCase('es').includes(q); }); $$('[data-ajg]', nav).forEach((b) => b.classList.remove('on')); };
+    mostrar(grupo);
   }
   // ---------- Ajustes → Carpetas de búsqueda de justificantes (v0.17) ----------
   async function pintarBusqueda(r) {
@@ -2832,12 +2864,12 @@
     const todos = (t) => UI.apartados[t].flatMap((g) => g.aps.map(([c]) => c));
     const marcados = (t) => (Array.isArray(op.docs[t].apartados) ? op.docs[t].apartados : todos(t));
     const tarjeta = (t) => {
-      const x = op.docs[t], m = new Set(marcados(t)), n = todos(t).length;
-      const ck = (k, txt, d) => `<label class="dcv-ck"><input type="checkbox" data-dcv="${t}|${k}" ${x[k] ? 'checked' : ''} ${d ? 'disabled' : ''}><span>${txt}</span></label>`;
+      const x = op.docs[t], m = new Set(marcados(t)), n = todos(t).length, act = x.activo !== false;
+      const ck = (k, txt, d) => `<label class="dcv-ck"><input type="checkbox" data-dcv="${t}|${k}" ${x[k] ? 'checked' : ''} ${d || !act ? 'disabled' : ''}><span>${txt}</span></label>`;
       const lista = dcvAbierto === t ? `<div class="dcv-aps"><div class="fil"><button class="bs" data-dcvtodo="${t}|1">Marcar todos</button><button class="bs" data-dcvtodo="${t}|0">Quitar todos</button></div>${UI.apartados[t].map((g) => `<fieldset><legend><label><input type="checkbox" data-dcvgr="${t}|${esc(g.grupo)}" ${g.aps.every(([c]) => m.has(c)) ? 'checked' : ''}> ${esc(g.grupo)}</label></legend>${g.aps.map(([c, nom]) => `<label class="dcv-ap"><input type="checkbox" data-dcvap="${t}|${esc(c)}" ${m.has(c) ? 'checked' : ''}> ${esc(nom)}</label>`).join('')}</fieldset>`).join('')}</div>` : '';
-      return `<article class="dcv-doc-t"><h3>${esc(UI.tipos[t])}</h3>
+      return `<article class="dcv-doc-t ${act ? '' : 'off'}"><h3><label class="dcv-act" title="Activar o desactivar este documento"><input type="checkbox" data-dcv="${t}|activo" ${act ? 'checked' : ''}> ${esc(UI.tipos[t])}</label>${act ? '' : ' <small class="cuenta">desactivado: no se genera</small>'}</h3>
         <div class="fil">${ck('word', 'Word')}${ck('pdf', 'PDF')}${ck('tribunal', 'El tribunal lo puede descargar', !(x.word || x.pdf))}${ck('narrativas', 'Explicaciones narrativas')}</div>
-        <button class="bs dcv-apb" data-dcvver="${t}" aria-expanded="${dcvAbierto === t}">Apartados: ${m.size} de ${n} ${dcvAbierto === t ? '▴' : '▾'}</button>${lista}</article>`;
+        <button class="bs dcv-apb" data-dcvver="${t}" aria-expanded="${dcvAbierto === t}" ${act ? '' : 'disabled'}>Apartados: ${m.size} de ${n} ${dcvAbierto === t ? '▴' : '▾'}</button>${lista}</article>`;
     };
     const lista = gen.archivos.length ? gen.archivos.map((a) => { const vis = op.descargar && op.docs[a.tipo] && op.docs[a.tipo].tribunal; return `<div class="fila dcv-doc"><span class="dcv-f ${a.formato}">${a.formato === 'pdf' ? 'PDF' : 'Word'}</span><span style="flex:1">${esc(a.nombre)} <small class="cuenta">${tamTxt(a.bytes)}</small></span><span class="dcv-vis ${vis ? 'si' : ''}">${vis ? 'El tribunal lo puede descargar' : 'Solo para ti'}</span><button class="bs" data-dcvab="${esc(a.rel)}">Abrir</button></div>`; }).join('') : '<p class="cuenta">Todavía no hay documentos generados.</p>';
     caja.innerHTML = `<p class="cuenta">Para cada documento: Word y/o PDF, si el tribunal lo puede descargar, si se incluyen las explicaciones narrativas y qué apartados salen.</p>
@@ -2861,9 +2893,9 @@
     $$('[data-dcvab]', caja).forEach((b) => { b.onclick = async () => { const e = await window.api.abrirDocCV(b.dataset.dcvab); if (e) aviso(e, { mal: true }); }; });
     $('#dcvGen').onclick = async () => {
       if (generandoCV) return;
-      if (Object.keys(UI.tipos).some((t) => (op.docs[t].word || op.docs[t].pdf) && Array.isArray(op.docs[t].apartados) && !op.docs[t].apartados.length)) { aviso('Hay un documento sin ningún apartado marcado.', { mal: true }); return; }
+      if (Object.keys(UI.tipos).some((t) => op.docs[t].activo !== false && (op.docs[t].word || op.docs[t].pdf) && Array.isArray(op.docs[t].apartados) && !op.docs[t].apartados.length)) { aviso('Hay un documento activo sin ningún apartado marcado.', { mal: true }); return; }
       await guardar(nuevo());
-      generandoCV = true; $('#dcvGen').disabled = true; $('#dcvProg').textContent = 'Preparando…';
+      generandoCV = true; $('#dcvGen').disabled = true; barraCV({ fase: 'Preparando…', i: 0, n: 0 });
       const r = await window.api.generarDocumentosCV();
       generandoCV = false;
       if (r.error) { aviso(r.error, { mal: true }); pintarDocCV(); return; }
@@ -2872,7 +2904,112 @@
       aviso(r.aviso || 'Documentos generados.', { mal: !!r.aviso });
     };
   }
-  if (!CONSULTA && window.api.alProgresoDocCV) window.api.alProgresoDocCV((p) => { const e = $('#dcvProg'); if (e && generandoCV) e.innerHTML = esc(p.fase) + (p.n ? ` (${p.i} de ${p.n})` : ''); });
+  // ---------- v0.20 · Actualizar CVN (editor de FECYT) ----------
+  let cvnR = null, cvnTrab = false, cvnSesion = [], cvnAbiertos = new Set(), cvnVigila = null;
+  const barra = (p) => { const pc = p.n ? Math.round((p.i / p.n) * 100) : null; return `<div class="dcv-barra ${pc == null ? 'ind' : ''}"><div style="width:${pc == null ? 30 : Math.max(4, pc)}%"></div></div><span>${esc(p.fase)}${pc == null ? '' : ` · ${pc} %`}</span>`; };
+  const cvnSel = new Set(); // méritos marcados para subir
+  async function pintarCVN() {
+    const caja = $('#cvnCaja'); if (!caja || CONSULTA || !window.api.cvn) return;
+    const r0 = await window.api.cvn('resultado'); cvnR = r0.r || null;
+    const ult = pintarCVN.ultimo || null;
+    const R = cvnR || { apartados: [] };
+    const aps = R.ultima ? R.apartados.filter((a) => a.pendientes.length) : [];
+    const ids = new Set(aps.flatMap((a) => a.pendientes.map((m) => m.id)));
+    [...cvnSel].forEach((i) => { if (!ids.has(i)) cvnSel.delete(i); });
+    const pend = ids.size;
+    const res = ult && ult.resultados ? ult.resultados : null;
+    const ok = res ? res.filter((x) => x.ok) : [], mal = res ? res.filter((x) => x.error) : [], aviso2 = res ? res.find((x) => x.aviso) : null;
+    const lista = aps.map((a) => {
+      const ab = cvnAbiertos.has(a.cod), nSel = a.pendientes.filter((m) => cvnSel.has(m.id)).length;
+      return `<div class="cvn-ap"><div class="cvn-apb"><input type="checkbox" data-cvnapck="${esc(a.cod)}" ${nSel === a.pendientes.length ? 'checked' : ''} title="Marcar o quitar todos los de este apartado"><button class="cvn-apn" data-cvnap="${esc(a.cod)}" aria-expanded="${ab}"><span class="cvn-n">${esc(a.nom)}</span><span class="cvn-p si">${a.pendientes.length} no están en el CVN${nSel ? ` · ${nSel} marcados` : ''}</span><span>${ab ? '▴' : '▾'}</span></button></div>
+        ${ab ? `<div class="cvn-items">${a.pendientes.map((m) => `<label class="cvn-it"><input type="checkbox" data-cvnck="${m.id}" ${cvnSel.has(m.id) ? 'checked' : ''}><span class="cvn-t">${esc(m.titulo)}${m.anio ? ` <small class="cuenta">(${esc(m.anio)})</small>` : ''}${m.doc ? ` <small class="cuenta">· Doc. ${esc(m.doc)}</small>` : ''}</span><button class="bs mini" data-cvnno="${m.id}" data-cod="${esc(a.cod)}" title="No lo quiero subir: no volver a proponerlo (se puede recuperar abajo)">No subir</button><button class="bs mini" data-cvnya="${m.id}" data-cod="${esc(a.cod)}" title="Ya está en el CVN: no volver a proponerlo (se puede recuperar abajo)">Ya está</button></label>`).join('')}</div>` : ''}</div>`;
+    }).join('');
+    caja.innerHTML = `<p class="cvn-intro">Analiza todo tu currículum, te muestra los méritos que <b>no están en tu CVN</b> de FECYT y sube los que tú marques: abre su formulario, rellena todos los campos y lo guarda.</p>
+      <div class="fil cvn-botones">
+        <button class="bs prim grande" id="cvnAnalizar" ${cvnTrab ? 'disabled' : ''}>${R.ultima ? 'Volver a analizar' : 'Analizar mi currículum'}</button>
+        ${pend ? `<button class="bs grande sube" id="cvnSubir" ${cvnTrab || !cvnSel.size ? 'disabled' : ''}>Subir los marcados (${cvnSel.size})</button>` : ''}
+        ${cvnTrab ? '<button class="bs" id="cvnParar">Parar</button>' : ''}
+      </div>
+      <p class="cuenta">Se abre la ventana de FECYT del Expediente. Si te lo pide, entra con tu correo y contraseña <b>en esa ventana</b> (solo la primera vez); después sigue solo.</p>
+      <div id="cvnProg" class="cvn-prog" role="status"></div>
+      ${res ? `<div class="cvn-caja"><h3>Resumen de la última subida</h3>
+        <p><b>${ok.length}</b> subidos${mal.length ? ` · <b class="mal">${mal.length}</b> no se han podido subir` : ''}.</p>
+        ${aviso2 ? `<p class="mal">${esc(aviso2.aviso)}</p>` : ''}
+        ${ok.length ? `<table class="cvn-res">${ok.map((x) => `<tr><td>✓</td><td><b>${esc(x.titulo)}</b><br><small class="cuenta">${esc(x.apartado)} · ${x.rellenados} de ${x.total} campos</small>${x.manual.length ? `<br><small class="cvn-man2">Completar en FECYT: ${x.manual.map((m) => esc(m.e)).join(', ')}</small>` : ''}</td></tr>`).join('')}</table>` : ''}
+        ${mal.length ? `<table class="cvn-res">${mal.map((x) => `<tr><td class="mal">✗</td><td><b>${esc(x.titulo)}</b><br><small class="mal">${esc(x.error)}</small></td></tr>`).join('')}</table>` : ''}</div>` : ''}
+      ${R.ultima ? `<p class="cvn-cifra"><b>${pend.toLocaleString('es-ES')}</b> méritos de tu currículum no están en el CVN, en ${aps.length} apartados · ${R.sincronizados} subidos desde el Expediente · analizado el ${new Date(R.ultima).toLocaleString('es-ES')}</p>` : ''}
+      ${pend ? `<div class="fil cvn-sel"><button class="bs" id="cvnTodos">Marcar todos</button><button class="bs" id="cvnNinguno">Quitar todos</button><button class="bs" id="cvnAbrirTodo">${cvnAbiertos.size ? 'Plegar apartados' : 'Desplegar apartados'}</button><label class="dcv-ck"><input type="checkbox" id="cvnNarr" ${pintarCVN.narr ? 'checked' : ''}> Incluir explicaciones narrativas</label></div>` : ''}
+      <div class="cvn-lista">${lista}</div>
+      ${(R.descartados || []).length ? `<details class="cvn-det cvn-ocu"><summary>Méritos que no quieres subir (${R.descartados.length})</summary>${R.descartados.map((m) => `<div class="cvn-it"><span class="cvn-t">${esc(m.titulo)}${m.anio ? ` <small class="cuenta">(${esc(m.anio)})</small>` : ''}<br><small class="cuenta">${esc(m.apartado)} · desde el ${new Date(m.fecha).toLocaleDateString('es-ES')}</small></span><button class="bs mini" data-cvnprop="${m.id}">Volver a proponer</button></div>`).join('')}</details>` : ''}
+      ${(R.aMano || []).length ? `<details class="cvn-det cvn-ocu"><summary>Marcados como ya en el CVN (${R.aMano.length})</summary>${R.aMano.map((m) => `<div class="cvn-it"><span class="cvn-t">${esc(m.titulo)}${m.anio ? ` <small class="cuenta">(${esc(m.anio)})</small>` : ''}<br><small class="cuenta">${esc(m.apartado)} · desde el ${new Date(m.fecha).toLocaleDateString('es-ES')}</small></span><button class="bs mini" data-cvnprop="${m.id}">Volver a proponer</button></div>`).join('')}</details>` : ''}
+      ${R.ultima && R.sinLeer && R.sinLeer.length ? `<details class="cvn-det"><summary>${R.sinLeer.length} apartados no se han podido leer en FECYT (no se sube nada de ellos)</summary><ul>${R.sinLeer.map((x) => `<li>${esc(x.nom)} (${x.n} en el expediente)</li>`).join('')}</ul></details>` : ''}
+      <details class="cvn-diag"><summary>Si algún formulario no se rellena bien</summary><p class="cuenta">Con el formulario abierto en la ventana de FECYT, pulsa este botón: guarda su estructura en _datos\\cvn_formulario_diagnostico.json para poder ajustarlo.</p><button class="bs" id="cvnDiag">Guardar estructura del formulario abierto</button></details>`;
+    const prog = (p) => { const e = $('#cvnProg'); if (e) e.innerHTML = barra(p); };
+    $('#cvnAnalizar').onclick = async () => {
+      cvnTrab = true; await pintarCVN(); prog({ fase: 'Abriendo la ventana de FECYT…', i: 0, n: 0 });
+      const r = await window.api.cvn('analizar');
+      cvnTrab = false;
+      if (r.error) aviso(r.error, { mal: true }); else aviso('Análisis terminado. Marca los méritos que quieres subir.');
+      await pintarCVN();
+    };
+    const sb = $('#cvnSubir'); if (sb) sb.onclick = async () => {
+      if (!confirm(`Se van a subir y guardar en tu CVN de FECYT ${cvnSel.size} mérito${cvnSel.size === 1 ? '' : 's'}. ¿Seguir?`)) return;
+      cvnTrab = true; pintarCVN.ultimo = null; await pintarCVN(); prog({ fase: 'Preparando…', i: 0, n: 0 });
+      const r = await window.api.cvn('actualizar', { ids: [...cvnSel], narrativas: !!pintarCVN.narr });
+      cvnTrab = false;
+      if (r.error) { aviso(r.error, { mal: true }); await pintarCVN(); return; }
+      pintarCVN.ultimo = { resultados: r.r.resultados };
+      r.r.resultados.forEach((x) => { if (x.ok) cvnSel.delete(x.id); });
+      await pintarCVN();
+      const n = r.r.resultados.filter((x) => x.ok).length;
+      aviso(`${n} mérito${n === 1 ? '' : 's'} subido${n === 1 ? '' : 's'} al CVN.`);
+    };
+    { const p = $('#cvnParar'); if (p) p.onclick = async () => { await window.api.cvn('detener'); aviso('Se parará al terminar el mérito que está subiendo.'); }; }
+    { const e = $('#cvnTodos'); if (e) e.onclick = () => { ids.forEach((i) => cvnSel.add(i)); pintarCVN(); }; }
+    { const e = $('#cvnNinguno'); if (e) e.onclick = () => { cvnSel.clear(); pintarCVN(); }; }
+    { const e = $('#cvnAbrirTodo'); if (e) e.onclick = () => { if (cvnAbiertos.size) cvnAbiertos.clear(); else aps.forEach((a) => cvnAbiertos.add(a.cod)); pintarCVN(); }; }
+    { const e = $('#cvnNarr'); if (e) e.onchange = (ev) => { pintarCVN.narr = ev.target.checked; }; }
+    $$('[data-cvnap]', caja).forEach((b) => { b.onclick = () => { const c = b.dataset.cvnap; if (cvnAbiertos.has(c)) cvnAbiertos.delete(c); else cvnAbiertos.add(c); pintarCVN(); }; });
+    $$('[data-cvnapck]', caja).forEach((i) => { i.onchange = () => { const a = aps.find((x) => x.cod === i.dataset.cvnapck); a.pendientes.forEach((m) => (i.checked ? cvnSel.add(m.id) : cvnSel.delete(m.id))); pintarCVN(); }; });
+    $$('[data-cvnck]', caja).forEach((i) => { i.onchange = () => { const id = +i.dataset.cvnck; if (i.checked) cvnSel.add(id); else cvnSel.delete(id); pintarCVN(); }; });
+    $$('[data-cvnya]', caja).forEach((b) => { b.onclick = async (e) => { e.preventDefault(); await window.api.cvn('marcar', { id: +b.dataset.cvnya, cod: b.dataset.cod, tipo: 'ya' }); cvnSel.delete(+b.dataset.cvnya); aviso('Marcado como ya en el CVN. Lo puedes recuperar abajo, en «Marcados como ya en el CVN».'); await pintarCVN(); }; });
+    $$('[data-cvnno]', caja).forEach((b) => { b.onclick = async (e) => { e.preventDefault(); await window.api.cvn('marcar', { id: +b.dataset.cvnno, cod: b.dataset.cod, tipo: 'no' }); cvnSel.delete(+b.dataset.cvnno); aviso('No se volverá a proponer. Lo puedes consultar abajo, en «Méritos que no quieres subir».'); await pintarCVN(); }; });
+    $$('[data-cvnprop]', caja).forEach((b) => { b.onclick = async () => { await window.api.cvn('marcar', { id: +b.dataset.cvnprop, tipo: 'proponer' }); aviso('Vuelve a la lista de méritos por subir.'); await pintarCVN(); }; });
+    $('#cvnDiag').onclick = async () => { const r = await window.api.cvn('estructura'); aviso(r.error || (r.r && r.r.error) || (r.r ? 'Estructura guardada.' : 'No hay ningún formulario abierto en la ventana de FECYT.'), { mal: !!(r.error || !r.r) }); };
+  }
+  async function rellenarCVN(id) {
+    const panel = $('#cvnPanel'); if (!panel) return;
+    clearInterval(cvnVigila);
+    panel.innerHTML = `<div class="cvn-caja">${barra({ fase: 'Abriendo el formulario en el editor y rellenando…', i: 0, n: 0 })}</div>`;
+    const r = await window.api.cvn('rellenar', { id, narrativas: !!pintarCVN.narr });
+    if (r.error) { panel.innerHTML = `<div class="cvn-caja mal">${esc(r.error)}</div>`; return; }
+    const x = r.r;
+    panel.innerHTML = `<div class="cvn-caja"><h3>${esc(x.titulo)}</h3><p>Apartado: ${esc(x.apartado)}. <b>${x.hechos.length} de ${x.total}</b> campos rellenados.</p>
+      ${x.manual.length ? `<p><b>Complétalos a mano en el editor</b> (entidades del catálogo, autores o campos que el editor no tiene así):</p><table class="cvn-man">${x.manual.map((m) => `<tr><th>${esc(m.e)}</th><td>${esc(m.v)}</td></tr>`).join('')}</table>` : ''}
+      <p>Revisa el formulario en la ventana del editor y pulsa <b>«Guardar»</b> allí. Esta pantalla lo detecta y lo marca como sincronizado.</p>
+      <div class="fil"><button class="bs" id="cvnYaGuardado">Ya lo he guardado</button><button class="bs" id="cvnCancelar">No lo voy a subir</button></div><div id="cvnEspera" class="cuenta">Esperando a que lo guardes…</div></div>`;
+    const terminar = async (ok) => {
+      clearInterval(cvnVigila);
+      if (ok) { cvnSesion.push(x.titulo); const rr = await window.api.cvn('marcar', { id }); if (rr.r) cvnR = rr.r; aviso('Mérito subido y marcado como sincronizado.'); }
+      pintarCVN();
+    };
+    $('#cvnYaGuardado').onclick = () => terminar(true);
+    $('#cvnCancelar').onclick = () => { clearInterval(cvnVigila); panel.innerHTML = ''; };
+    let vueltas = 0;
+    cvnVigila = setInterval(async () => {
+      if (++vueltas > 300) { clearInterval(cvnVigila); const e = $('#cvnEspera'); if (e) e.textContent = 'Si ya lo has guardado, pulsa «Ya lo he guardado».'; return; }
+      const c = await window.api.cvn('comprobar', { id, antes: x.antes });
+      if (c.r && c.r.guardado) terminar(true);
+    }, 3000);
+  }
+  if (!CONSULTA && window.api.alProgresoCVN) window.api.alProgresoCVN((p) => { const e = $('#cvnProg'); if (e && cvnTrab) e.innerHTML = barra(p); });
+  // Barra de progreso de «Generar documentos»: avanza al componer cada documento y cuando Word termina cada PDF.
+  function barraCV(p) {
+    const e = $('#dcvProg'); if (!e) return;
+    const pc = p.n ? Math.round((p.i / p.n) * 100) : null;
+    e.innerHTML = `<div class="dcv-barra ${pc == null ? 'ind' : ''}"><div style="width:${pc == null ? 30 : Math.max(4, pc)}%"></div></div><span>${esc(p.fase)}${pc == null ? '' : ` · ${pc} %`}</span>`;
+  }
+  if (!CONSULTA && window.api.alProgresoDocCV) window.api.alProgresoDocCV((p) => { if (generandoCV) barraCV(p); });
   // Lo que se puede descargar: en la versión del tribunal, lo publicado; en la aplicación, lo generado (y si el tribunal lo verá).
   function descargables() {
     if (CONSULTA) return (P.descargas || []).map((x) => ({ ...x, vis: true }));
