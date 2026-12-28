@@ -2703,6 +2703,7 @@
     $$('[data-g]', caja).forEach((b) => { b.onclick = () => generar(b.dataset.g); });
     pintarDocCV();
     pintarCVN();
+    pintarPub();
     pintarCarpetaNuevos();
     pintarOrigenAj();
     pintarBusqueda();
