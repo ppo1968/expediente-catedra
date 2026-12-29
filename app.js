@@ -7,11 +7,13 @@
   const copia = (x) => JSON.parse(JSON.stringify(x));
   // Con window.api es la aplicación de trabajo; sin ella, una versión generada: solo consulta.
   const CONSULTA = !window.api;
+  const ABIERTA = CONSULTA && !!(window.EXPEDIENTE || {}).abierta; // v0.21: el currículum sin clave
+  const CONCURSO = ABIERTA ? 'Curriculum Vitae' : 'Concurso de acceso a Catedrático de Universidad';
   let P = CONSULTA ? window.EXPEDIENTE : await window.api.leer();
   let MENU = P.menu || copia(INICIAL);
   { const aj = MENU.find((x) => x[0] === 'Ajustes'), base = (INICIAL.find((x) => x[0] === 'Ajustes') || [])[1] || []; if (aj) aj[1] = base.map((o) => o.slice()); } // v0.19: Ajustes siempre con sus 6 grupos
   let quitando = false, generando = false, trabajo = !CONSULTA, filtroDocs = '', grupoDocs = '', suelto = null, actual = null, sel = null, selSha = null, editando = false, abiertoB = 3, pilaMenu = [];
-  const urlDe = (r) => (/^(data|blob):/.test(r) ? r : /^[A-Za-z]:\//.test(r) ? 'file:///' + r.split('/').map((x, i) => (i ? encodeURIComponent(x) : x)).join('/') : (P.baseUrl || '') + r.split('/').map(encodeURIComponent).join('/'));
+  const urlDe = (r) => (/^(data|blob|https?):/.test(r) ? r : /^[A-Za-z]:\//.test(r) ? 'file:///' + r.split('/').map((x, i) => (i ? encodeURIComponent(x) : x)).join('/') : (P.baseUrl || '') + r.split('/').map(encodeURIComponent).join('/'));
   const buscar = (id) => P.datos.meritos.find((m) => m.id === id);
   const nombreDe = (c) => { for (const [t, l, cd] of MENU) { if (cd === c) return t; for (const [k, n] of l || []) if (k === c) return n; } const v = String(c || '').startsWith('v:') && (window.ARBOL.vistas || {})[String(c).slice(2)]; return c === 'SC' ? 'Sin clasificar' : v ? v.nom : APD(c).nom || c; };
 
@@ -363,6 +365,7 @@
   // «Publicaciones» se cuenta sola con las del CV (las mismas que en Investigación > Artículos), para que no haya dos cifras distintas
   // Publicaciones, artículos en Q1, citas e índice h salen de la misma fuente que Investigación > Artículos
   function cifraViva(e, v) {
+    if (ABIERTA) return v; // ya llegan contadas con el currículum entero
     const t = String(e).trim(), pubs = () => P.datos.meritos.filter((m) => m.cod === '6.2' && publico(m)), B = BIB();
     const fnum = (n) => Number(n).toLocaleString('es-ES', { useGrouping: 'always', maximumFractionDigits: 0 }); // 5.295, como el resto de la portada
     try {
@@ -602,7 +605,7 @@
       ${H.map((h, i) => `<figure class="hf" data-i="${i}"><img src="${esc(urlDe(h.img))}" alt=""></figure>`).join('')}
       <div class="hvelo"></div>
       <div class="hcap" aria-live="polite"><span class="hanio" id="hAnio"></span><p class="hfr" id="hFr"></p><p class="hsub" id="hSub"></p></div>
-      <div class="hfin" id="hFin" hidden><p class="hpre">Concurso de acceso a Catedrático de Universidad</p><p class="hn">${esc(nombrePersona())}</p><p class="hc">${esc(IND().cargo || '')}</p><div class="hbot"><button class="hgo" id="hGo">Conocer mi trayectoria ↓</button><button class="hre" id="hRe">Volver a ver la historia</button></div></div>
+      <div class="hfin" id="hFin" hidden><p class="hpre">${CONCURSO}</p><p class="hn">${esc(nombrePersona())}</p><p class="hc">${esc(IND().cargo || '')}</p><div class="hbot"><button class="hgo" id="hGo">Conocer mi trayectoria ↓</button><button class="hre" id="hRe">Volver a ver la historia</button></div></div>
       <div class="hctl"><span class="hdots">${H.map((_, i) => `<button data-d="${i}" aria-label="Momento ${i + 1}"></button>`).join('')}</span><button class="hb" id="hPau" aria-label="Pausar">Pausa</button><button class="hb" id="hSal">Saltar al currículum ›</button></div>
       ${trabajo ? `<label class="hed"><input type="checkbox" id="hOc" ${POR().oculta ? '' : 'checked'}> Mostrar esta historia al tribunal</label>` : ''}
     </section>`;
@@ -659,7 +662,7 @@
     elegir(it || null, 'T', 'Trayectoria');
   }
   function pintarInicio() {
-    $('#sel1').textContent = 'Concurso de acceso a Catedrático de Universidad';
+    $('#sel1').textContent = CONCURSO;
     $('#sel2').textContent = nombrePersona();
     const oc = P.datos.ocultos || [];
     const lin = (a) => {
@@ -1153,7 +1156,7 @@
     const caja = (n, t, s) => `<div class="rl-k"><b>${n}</b><span>${t}</span>${s ? `<small>${s}</small>` : ''}</div>`;
     const cum = et('Sobresaliente cum laude'), men = et('Mención de calidad') + et('Mención internacional');
     const rango = anios.length ? `${Math.min(...anios)}–${Math.max(...anios)}` : '';
-    return `<div class="rl"><div class="rl-ks">${caja(vis.length, actual.vista === 'tesis' ? 'tesis dirigidas' : 'tesis en dirección', rango)}${cum ? caja(cum, 'sobresaliente cum laude') : ''}${men ? caja(men, 'con mención') : ''}${caja(der.length, 'artículos derivados', `${q1} en Q1 · ${q12} en Q1–Q2`)}${citas ? caja(fnum(citas), 'citas de esos artículos', 'OpenAlex') : ''}</div><p class="rl-f">Los artículos derivados son los publicados a partir de cada tesis; pulsa uno para ir a su ficha en Artículos.</p></div>`;
+    return `<div class="rl"><div class="rl-ks">${caja(vis.length, actual.vista === 'tesis' ? 'tesis dirigidas' : 'tesis en dirección', rango)}${cum ? caja(cum, 'sobresaliente cum laude') : ''}${men ? caja(men, 'con mención') : ''}${ABIERTA && !der.length ? '' : caja(der.length, ABIERTA ? 'artículos derivados en esta página' : 'artículos derivados', `${q1} en Q1 · ${q12} en Q1–Q2`)}${citas ? caja(fnum(citas), 'citas de esos artículos', 'OpenAlex') : ''}</div>${ABIERTA && !der.length ? '' : '<p class="rl-f">Los artículos derivados son los publicados a partir de cada tesis; pulsa uno para ir a su ficha en Artículos.</p>'}</div>`;
   }
   function htmlTesisExtra(m) {
     if (!actual || !TESIS_V.has(actual.vista)) return '';
@@ -2668,6 +2671,7 @@
     const cerrado = P.ajustes.cerrado;
     const pend = P.datos.meritos.filter((m) => !m.nota && !m.dato && m.cod !== 'SC' && (!m.pdfs.length || m.pdfs.some((p) => p.nivel !== 'alta'))).length;
     caja.innerHTML = `<section class="aj" data-sec="publicar" id="secPub"><h2>Publicar en la web</h2><p class="cuenta">El tribunal entra con un enlace y una clave. Todo va cifrado: sin la clave no se puede leer nada.</p><div id="pubCaja"><p class="cuenta">Cargando…</p></div></section>
+      <section class="aj" data-sec="abierta" id="secAb"><h2>Versión abierta</h2><div id="abCaja"><p class="cuenta">Cargando…</p></div></section>
       <section class="aj" data-sec="visualizacion"><h2>Visualización del CV</h2><p><label><input type="checkbox" id="ajPdfs" ${P.ajustes.mostrarPdfs !== false ? 'checked' : ''}> Mostrar justificantes PDF al tribunal y en las versiones de consulta</label></p><p class="cuenta">Si lo desactivas, la web generada contiene el CV sin sus PDF. Los originales siguen en tu expediente de trabajo. Publica la web para aplicar el cambio en el enlace del tribunal.</p><p><label><input type="checkbox" id="ajBuscar" ${P.ajustes.mostrarBuscador !== false ? 'checked' : ''}> Mostrar el buscador del CV al tribunal</label></p><p><label><input type="checkbox" id="ajHistoria" ${POR().oculta ? '' : 'checked'}> Mostrar vídeo / historia en Inicio</label></p></section>
       <section class="aj" data-sec="revision"><h2>Revisar, mostrar y eliminar</h2><p><b>Marcar como revisado:</b> retira la ficha de «Por verificar». No confirma sus PDF ni cambia si es visible al tribunal.</p><p><b>Mostrar / Ocultar al tribunal:</b> controla la visibilidad de la ficha.</p><p><b>Aceptar un PDF propuesto:</b> confirma que es el justificante de esa ficha.</p><p><b>Eliminar:</b> retira la ficha del CV; sus PDF se conservan en Sin clasificar si no los utiliza otra ficha. Puedes recuperar la ficha con Deshacer.</p><p><b>Duplicar:</b> crea una copia del texto sin PDF, oculta al tribunal hasta que la completes y decidas mostrarla.</p></section>
       <section class="aj" data-sec="generar"><h2>Generar versiones</h2><p class="cuenta">Salen como en la vista Tribunal. Elige una carpeta de ruta corta, como el Escritorio o un pendrive.${pend ? ` Ahora mismo, ${pend.toLocaleString('es-ES')} méritos no tienen un PDF confirmado.` : ''}</p>
@@ -2704,6 +2708,7 @@
     pintarDocCV();
     pintarCVN();
     pintarPub();
+    pintarAbierta();
     pintarCarpetaNuevos();
     pintarOrigenAj();
     pintarBusqueda();
@@ -2726,10 +2731,11 @@
       ['cvn', 'Actualizar CVN', ['cvn']],
       ['generar', 'Generar versiones', ['generar']],
       ['publicar', 'Publicar en la web', ['publicar']],
+      ['abierta', 'Versión abierta', ['abierta']],
       ['meritos', 'Méritos y justificantes', ['clasificar', 'nuevos', 'digitum', 'busqueda', 'revision', 'documentos', 'apartados']],
       ['visual', 'Visualización y menú', ['visualizacion', 'menu', 'cerrar']],
     ];
-    const grupoDe = (o) => (/versi/.test(o) ? 'version' : /actualizar cvn/.test(o) ? 'cvn' : /documentos del cv/.test(o) ? 'documentos' : /generar/.test(o) ? 'generar' : /publicar/.test(o) ? 'publicar'
+    const grupoDe = (o) => (/abierta/.test(o) ? 'abierta' : /^versi[oó]n$/.test(o) ? 'version' : /actualizar cvn/.test(o) ? 'cvn' : /documentos del cv/.test(o) ? 'documentos' : /generar/.test(o) ? 'generar' : /publicar/.test(o) ? 'publicar'
       : /m[eé]rito|justificante|digitum|clasific|incorpor|b[uú]squeda|sin usar|eliminad|revis/.test(o) ? 'meritos' : /visualiz|men[uú]|cerrar/.test(o) ? 'visual' : null);
     let grupo = grupoDe(O) || pintarAjustes.grupo || 'version';
     const secciones = $$('section.aj', caja);
@@ -2814,6 +2820,100 @@
     if (s.estado === 'listo' && $('#pubCaja')) pintarPub();
     if (s.estado === 'error' && !$('#pubCaja')) aviso('No se ha podido publicar en la web: ' + s.texto, { mal: true });
   });
+
+  // ---------- v0.21 · Versión abierta: qué sale en el currículum sin clave ----------
+  let abS = null, abDni = new Set(), abAbiertos = new Set(), abQ = '', abSolo = false, abGuarda = Promise.resolve();
+  // Los apartados del menú con lo que ve el tribunal. Cada mérito sale una sola vez.
+  function abApartados() {
+    const oc = P.datos.ocultos || [], puestos = new Set(), out = [];
+    const meter = (bloque, c, n) => { const l = (c === 'resto' ? P.datos.meritos.filter((m) => !puestos.has(m.id)) : (VISTAS[vistaDeCod(c)] || {}).coleccion ? [] : entradasMenu(c)).filter((m) => publico(m) && !oc.includes(m.cod) && !puestos.has(m.id)); l.forEach((m) => puestos.add(m.id)); if (l.length) out.push({ k: c, bloque, n, l }); };
+    meter('Inicio', 'R', 'Sobre mí');
+    MENU.forEach(([t, l, cd]) => { if (t === 'Ajustes') return; if (cd && cd !== 'T') meter(t, cd, t); (l || []).forEach((o) => { if (o[0] && o[2] !== 'h') meter(t, o[0], o[1]); }); });
+    meter('Otros', 'resto', 'Otros méritos');
+    return out;
+  }
+  const abPdfs = (m) => m.pdfs.filter((p) => p.nivel === 'alta');
+  const abMarcado = (m) => abS.sel.meritos.includes(m.id);
+  function abPoner(l, on) {
+    const s = new Set(abS.sel.meritos); l.forEach((m) => { if (on) s.add(m.id); else { s.delete(m.id); delete abS.sel.pdfs[m.id]; } }); abS.sel.meritos = [...s];
+  }
+  function abPonerPdf(l, on) {
+    if (on) abPoner(l, true);
+    l.forEach((m) => { const h = on ? abPdfs(m).filter((p) => !abDni.has(p.sha)).map((p) => p.sha) : []; if (h.length) abS.sel.pdfs[m.id] = h; else delete abS.sel.pdfs[m.id]; });
+  }
+  function abGuardar() {
+    abGuarda = abGuarda.then(async () => { const r = await window.api.abierta('guardar', abS.sel); if (r.error) { aviso(r.error, { mal: true }); return; } abS = { ...abS, resumen: r.resumen }; abArriba(); });
+    return abGuarda;
+  }
+  function abArriba() {
+    const c = $('#abArriba'); if (!c || !abS) return;
+    const { sel: s, resumen: r, estado, texto } = abS, tr = estado === 'trabajando', pasa = r.mb > r.tope;
+    const linea = tr || estado === 'error' ? [estado === 'error' ? 'mal' : '', texto] : pasa ? ['mal', `Los PDF ocupan ${r.mb} MB y caben ${r.tope}. Quita algunos.`] : s.url && r.cambios ? ['aviso', 'Hay cambios sin publicar.'] : texto ? ['bien', texto] : s.url ? ['bien', `Publicada. Última vez: ${horaEs(s.ultima)}.`] : ['', 'Todavía no está en internet.'];
+    c.innerHTML = `<div class="fil"><span class="ab-total">${r.meritos.toLocaleString('es-ES')} méritos y ${r.pdfs.toLocaleString('es-ES')} PDF${r.pdfs ? ` · ${r.mb} MB` : ''}</span><button class="bs" data-ab="ver" ${tr || !r.meritos ? 'disabled' : ''}>Ver cómo queda</button><button class="bs prim" data-ab="publicar" ${tr || !r.meritos || pasa ? 'disabled' : ''}>Publicar</button>${s.url ? `<button class="bs mal" data-ab="quitar" ${tr ? 'disabled' : ''}>Quitar de internet</button>` : ''}</div>
+      <p class="ab-est ${linea[0]}" role="status">${esc(linea[1])}</p>${s.url ? `<div class="ab-enl"><a href="#" data-url="${esc(s.url)}">${esc(s.url)}</a><button class="bs" id="abCopia">Copiar enlace</button></div>` : ''}`;
+    ligarEnlaces(c);
+    const co = $('#abCopia'); if (co) co.onclick = async () => { try { await navigator.clipboard.writeText(s.url); aviso('Enlace copiado.'); } catch (e) { aviso('No se ha podido copiar.', { mal: true }); } };
+    $$('[data-ab]', c).forEach((b) => { b.onclick = async () => {
+      const que = b.dataset.ab;
+      if (que === 'publicar' && !confirm(`Lo podrá ver cualquiera, sin clave: ${r.meritos} méritos y ${r.pdfs} PDF.\n\n¿Publicar?`)) return;
+      if (que === 'quitar' && !confirm('¿Quitar de internet la versión abierta?\n\nLo que has marcado no se pierde. El currículum del tribunal no cambia.')) return;
+      await abGuarda;
+      const x = await window.api.abierta(que, que === 'quitar' ? null : IND().cifras.map(([e, v]) => [e, cifraViva(e, v)]));
+      if (x.error) aviso(x.error, { mal: true });
+      const n = await window.api.abierta('leer'); abS = { ...n, sel: { ...n.sel, meritos: abS.sel.meritos, pdfs: abS.sel.pdfs } }; abArriba();
+    }; });
+  }
+  function abListas() {
+    const c = $('#abListas'); if (!c) return;
+    const normal = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), q = normal(abQ).trim().split(/\s+/).filter(Boolean);
+    const pasa = (m) => (!abSolo || abMarcado(m)) && q.every((p) => normal([m.t, m.anio, ...m.filas.flat().map((x) => x.v)].join(' ')).includes(p));
+    const aps = abApartados().map((a) => ({ ...a, v: q.length || abSolo ? a.l.filter(pasa) : a.l })).filter((a) => a.v.length);
+    let bl = '';
+    c.innerHTML = aps.map((a) => {
+      const n = a.l.filter(abMarcado).length, np = a.l.reduce((s, m) => s + (abS.sel.pdfs[m.id] || []).length, 0), ab = abAbiertos.has(a.k) || (q.length > 0 && a.v.length <= 60), con = a.v.some((m) => abPdfs(m).length);
+      const tit = a.bloque !== bl ? `<h3>${esc(bl = a.bloque)}</h3>` : '';
+      const lista = ab ? `<div class="ab-lista">${con ? `<div class="fil"><button class="bs" data-abp="1">Marcar sus PDF</button><button class="bs" data-abp="0">Quitar sus PDF</button></div>` : ''}${a.v.map((m) => {
+        const h = abS.sel.pdfs[m.id] || [], P1 = abPdfs(m);
+        const dato = m.dato ? m.filas.flat()[0] : null;
+        return `<div class="ab-m" data-id="${m.id}"><label><input type="checkbox" data-abm ${abMarcado(m) ? 'checked' : ''}><span>${esc(dato ? `${dato.e}: ${dato.v}` : m.t)}${m.anio && !dato ? `<small>${esc(m.anio)}</small>` : ''}</span></label>${P1.length ? `<div class="ab-pdfs">${P1.map((p, i) => `<span class="ab-pdf"><label><input type="checkbox" data-abh="${esc(p.sha)}" ${h.includes(p.sha) ? 'checked' : ''}>PDF${P1.length > 1 ? ' ' + (i + 1) : ''}</label><button class="bs mini" data-abv="${esc(p.sha)}">Ver</button>${abDni.has(p.sha) ? '<span class="ab-dni">Lleva tu DNI</span>' : ''}</span>`).join('')}</div>` : ''}</div>`;
+      }).join('')}</div>` : '';
+      return `${tit}<div class="ab-ap" data-k="${esc(a.k)}"><div class="ab-cab"><input type="checkbox" data-abt aria-label="Marcar todo: ${esc(a.n)}"><button class="ab-abre" aria-expanded="${ab}"><b>${esc(a.n)}</b><span class="${n ? 'si' : ''}">${n} de ${a.l.length}${np ? ` · ${np} PDF` : ''}</span></button></div>${lista}</div>`;
+    }).join('') || '<p class="cuenta">No hay méritos con esa búsqueda.</p>';
+    const hecho = () => { const y = $('#lista').scrollTop; abListas(); $('#lista').scrollTop = y; abGuardar(); };
+    $$('.ab-ap', c).forEach((e) => {
+      const a = aps.find((x) => x.k === e.dataset.k), t = $('[data-abt]', e), n = a.v.filter(abMarcado).length;
+      t.checked = n === a.v.length; t.indeterminate = n > 0 && n < a.v.length;
+      t.onchange = () => { abPoner(a.v, t.checked); hecho(); };
+      $('.ab-abre', e).onclick = () => { if (abAbiertos.has(a.k)) abAbiertos.delete(a.k); else abAbiertos.add(a.k); const y = $('#lista').scrollTop; abListas(); $('#lista').scrollTop = y; };
+      $$('[data-abp]', e).forEach((b) => { b.onclick = () => { const on = b.dataset.abp === '1', d = a.v.flatMap(abPdfs).filter((p) => abDni.has(p.sha)).length; abPonerPdf(a.v, on); hecho(); if (on && d) aviso(`${d} PDF con tu DNI se han quedado sin marcar.`); }; });
+      $$('.ab-m', e).forEach((f) => {
+        const m = buscar(+f.dataset.id);
+        $('[data-abm]', f).onchange = (ev) => { abPoner([m], ev.target.checked); hecho(); };
+        $$('[data-abh]', f).forEach((i) => { i.onchange = () => { const h = new Set(abS.sel.pdfs[m.id] || []); if (i.checked) { h.add(i.dataset.abh); abPoner([m], true); } else h.delete(i.dataset.abh); if (h.size) abS.sel.pdfs[m.id] = [...h]; else delete abS.sel.pdfs[m.id]; hecho(); }; });
+        $$('[data-abv]', f).forEach((b) => { b.onclick = async () => { const r = await window.api.abierta('pdf', b.dataset.abv); if (r.error) aviso(r.error, { mal: true }); }; });
+      });
+    });
+  }
+  async function pintarAbierta() {
+    const caja = $('#abCaja'); if (!caja || CONSULTA) return;
+    await abGuarda;
+    const r = await window.api.abierta('leer'); if (!$('#abCaja')) return;
+    if (r.error) { caja.innerHTML = `<p class="cuenta">${esc(r.error)}</p>`; return; }
+    abS = r; abDni = new Set(r.dni);
+    const ck = (k, t, d) => `<label><input type="checkbox" data-abo="${k}" ${abS.sel[k] ? 'checked' : ''}><span>${t}${d ? `<small>${d}</small>` : ''}</span></label>`;
+    caja.innerHTML = `<p class="cuenta">Un currículum sin clave, para cualquiera. Solo sale lo que marques. El del tribunal no cambia.</p>
+      <div class="ab-arriba" id="abArriba"></div>
+      <h3>Inicio y opciones</h3><div class="ab-ops">${ck('foto', 'Tu foto')}${ck('cifras', 'Cifras y enlaces', 'Sexenios, citas, ORCID…')}${ck('historia', 'Vídeo / historia de inicio')}${ck('trayectoria', 'Trayectoria, año a año')}${ck('buscador', 'Buscador')}${ck('google', 'Que salga en Google')}${ck('alumnos', 'Nombres de los alumnos', 'En trabajos y tesis. Dentro de los PDF se ven siempre.')}</div>
+      <div class="fil"><input type="search" class="bs ab-busca" id="abBusca" placeholder="Buscar un mérito…" aria-label="Buscar un mérito" value="${esc(abQ)}"><label><input type="checkbox" id="abSolo" ${abSolo ? 'checked' : ''}> Solo lo marcado</label></div>
+      <div id="abListas"></div>`;
+    $$('[data-abo]', caja).forEach((i) => { i.onchange = () => { abS.sel[i.dataset.abo] = i.checked; abGuardar(); }; });
+    let t = null; $('#abBusca').oninput = (e) => { abQ = e.target.value; clearTimeout(t); t = setTimeout(abListas, 200); };
+    $('#abSolo').onchange = (e) => { abSolo = e.target.checked; abListas(); };
+    caja.style.setProperty('--ab-sube', getComputedStyle($('#lista')).paddingTop); // la barra se queda pegada arriba del todo
+    abArriba(); abListas();
+  }
+  if (!CONSULTA && window.api.alAbierta) window.api.alAbierta((x) => { if (abS) { abS = { ...abS, ...x }; abArriba(); } });
+
 
   /* ---------- Enlace de la web, siempre a la vista (solo aquí, nunca en la versión del tribunal) ---------- */
   function pastillaWeb(contenedores, irAjustes) {

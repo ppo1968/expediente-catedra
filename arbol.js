@@ -127,7 +127,7 @@
   pubprofMenu.splice(pubprofPos, 0, ...V('pubprof'));
   // 13/11: Gestión es una entrada propia del menú, después de Transferencia
   ARBOL.menu.splice(ARBOL.menu.findIndex((x) => x[0] === 'Transferencia') + 1, 0, ['Gestión', null, 'v:gestion']);
-  ARBOL.menu.push(['Ajustes', [['', 'Versión'], ['', 'Documentos del CV'], ['', 'Actualizar CVN'], ['', 'Generar versiones'], ['', 'Publicar en la web'], ['', 'Méritos y justificantes'], ['', 'Visualización y menú']]]);
+  ARBOL.menu.push(['Ajustes', [['', 'Versión'], ['', 'Documentos del CV'], ['', 'Actualizar CVN'], ['', 'Generar versiones'], ['', 'Publicar en la web'], ['', 'Versión abierta'], ['', 'Méritos y justificantes'], ['', 'Visualización y menú']]]);
   if (typeof module !== 'undefined' && module.exports) module.exports = ARBOL;
   else raiz.ARBOL = ARBOL;
 })(typeof window !== 'undefined' ? window : globalThis);
